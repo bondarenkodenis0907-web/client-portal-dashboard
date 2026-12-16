@@ -1,12 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import {
-  readFileSync,
-  mkdirSync,
-  writeFileSync,
-  symlinkSync,
-  existsSync,
-} from "node:fs";
+import { readFileSync, mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { resolve, join, relative } from "node:path";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
@@ -49,16 +43,6 @@ function command(program, args, options = {}) {
 const archive = command("git", ["archive", "--format=tar", rollbackSha]);
 writeFileSync(join(pack, "rollback-source.tar"), archive, { flag: "wx" });
 command("tar", ["-xf", "-", "-C", source], { input: archive });
-assert.equal(
-  sha256(readFileSync(join(root, "package-lock.json"))),
-  sha256(readFileSync(join(source, "package-lock.json"))),
-  "Rollback dependency lock differs",
-);
-symlinkSync(
-  join(root, "node_modules"),
-  join(source, "node_modules"),
-  process.platform === "win32" ? "junction" : "dir",
-);
 const channel =
   process.platform === "win32" &&
   existsSync("C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe")
@@ -76,7 +60,8 @@ const env = {
   TZ: "UTC",
   ...(channel ? { PLAYWRIGHT_CHANNEL: channel } : {}),
 };
-const next = join(root, "node_modules/next/dist/bin/next");
+const next = (cwd) => join(cwd, "node_modules/next/dist/bin/next");
+const playwright = (cwd) => join(cwd, "node_modules/@playwright/test/cli.js");
 const options = { auth: { persistSession: false, autoRefreshToken: false } };
 const admin = createClient(status.API_URL, status.SECRET_KEY, options);
 const client = createClient(status.API_URL, status.PUBLISHABLE_KEY, options);
@@ -121,7 +106,7 @@ async function start(cwd) {
   assert(!server);
   server = spawn(
     process.execPath,
-    [next, "start", "--hostname", "127.0.0.1", "--port", "3010"],
+    [next(cwd), "start", "--hostname", "127.0.0.1", "--port", "3010"],
     { cwd, env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] },
   );
   server.stdout.resume();
@@ -183,23 +168,47 @@ try {
   console.log(
     "Building pinned rollback source against the current-schema local backend.",
   );
+  stage = "rollback-dependencies";
+  const npmArgs = ["ci", "--include=dev", "--no-audit", "--no-fund"];
+  command("npm", npmArgs, {
+    cwd: source,
+    env: cleanEnvironment(process.env),
+    // Windows npm is a .cmd shim. All arguments here are fixed literals.
+    shell: process.platform === "win32",
+    timeout: 300000,
+  });
+  const playwrightVersion = (cwd) =>
+    JSON.parse(
+      readFileSync(
+        join(cwd, "node_modules/@playwright/test/package.json"),
+        "utf8",
+      ),
+    ).version;
+  if (!channel && playwrightVersion(source) !== playwrightVersion(root)) {
+    stage = "rollback-browser-install";
+    command(process.execPath, [playwright(source), "install", "chromium"], {
+      cwd: source,
+      env: cleanEnvironment(process.env),
+      timeout: 300000,
+    });
+  }
   stage = "rollback-build";
-  command(process.execPath, [next, "build", "--webpack"], { cwd: source, env });
+  command(process.execPath, [next(source), "build", "--webpack"], {
+    cwd: source,
+    env,
+  });
   await start(source);
   const config = join(pack, "rollback-tests.config.mjs");
   writeFileSync(
     config,
     `export default ${JSON.stringify({ testDir: join(source, "tests/browser"), workers: 1, retries: 0, timeout: 60000, outputDir: join(pack, "test-results"), use: { baseURL: "http://127.0.0.1:3010", viewport: { width: 1440, height: 1000 }, launchOptions: { channel }, trace: "off" } }, null, 2)};\n`,
   );
+  // Keep the candidate cwd: historical test fixtures use it to identify the
+  // owned local database, while the tests load the pinned runner and libraries.
+  stage = "rollback-browser-tests";
   command(
     process.execPath,
-    [
-      join(root, "node_modules/@playwright/test/cli.js"),
-      "test",
-      "--config",
-      config,
-      "--reporter=json",
-    ],
+    [playwright(source), "test", "--config", config, "--reporter=json"],
     {
       env: {
         ...env,
@@ -333,7 +342,7 @@ try {
     "Building current candidate and checking retained request through switch and rollback.",
   );
   stage = "candidate-build";
-  command(process.execPath, [next, "build", "--webpack"], { env });
+  command(process.execPath, [next(root), "build", "--webpack"], { env });
   await start(root);
   await seeRequest(id, args.p_description);
   const progress = await staffClient.rpc("process_service_request", {
@@ -405,7 +414,10 @@ try {
       "/",
     ),
     buildDirectory: relative(root, source).replaceAll("\\", "/"),
-    packageLockSha256: sha256(readFileSync("package-lock.json")),
+    packageLockSha256: sha256(readFileSync(join(root, "package-lock.json"))),
+    rollbackPackageLockSha256: sha256(
+      readFileSync(join(source, "package-lock.json")),
+    ),
     schemaMigrations: Number(
       sql("select count(*) from supabase_migrations.schema_migrations;"),
     ),
@@ -444,25 +456,26 @@ try {
     failure ??= Error("Server cleanup failed");
   }
   try {
-    command(
-      "docker",
-      [
-        "exec",
-        "-i",
-        `supabase_db_${projectId}`,
-        "psql",
-        "-XqAt",
-        "-U",
-        "postgres",
-        "-d",
-        "postgres",
-        "-v",
-        "ON_ERROR_STOP=1",
-      ],
-      {
-        input: `begin; delete from public.contract_events where contract_id='${contractId}'; delete from private.contract_files where version_id='${contractVersionId}'; delete from public.contract_versions where contract_id='${contractId}'; delete from public.contracts where id='${contractId}'; commit;`,
-      },
-    );
+    if (facilitySeeded)
+      command(
+        "docker",
+        [
+          "exec",
+          "-i",
+          `supabase_db_${projectId}`,
+          "psql",
+          "-XqAt",
+          "-U",
+          "postgres",
+          "-d",
+          "postgres",
+          "-v",
+          "ON_ERROR_STOP=1",
+        ],
+        {
+          input: `begin; delete from public.contract_events where contract_id='${contractId}'; delete from private.contract_files where version_id='${contractVersionId}'; delete from public.contract_versions where contract_id='${contractId}'; delete from public.contracts where id='${contractId}'; commit;`,
+        },
+      );
     if (ids[1])
       assert.equal(
         (await admin.from("facility_managers").delete().eq("user_id", ids[1]))
