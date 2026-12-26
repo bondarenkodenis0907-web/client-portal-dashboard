@@ -51,6 +51,7 @@ async function fixture() {
         ],
         {
           input: `begin;
+    delete from public.service_requests where site_id='${id}';
     delete from public.contract_buildings where site_id='${id}';
     delete from public.contract_events where contract_id in(select id from public.contracts where site_id='${id}');
     delete from private.contract_files where version_id in(select v.id from public.contract_versions v join public.contracts c on c.id=v.contract_id where c.site_id='${id}');
@@ -645,6 +646,92 @@ test("contract buildings stay scoped to the contract and internal staff on mobil
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
+    // Mobile symptom-first flow; the server commits but the phone loses the response.
+    const buildingPath = base + "/buildings/" + b1;
+    const fault = "Camera is offline; cause not yet known";
+    await other.getByLabel("Technical system").fill("CCTV");
+    await other.getByLabel("Equipment / location").fill("Cabinet 2");
+    await other.getByLabel("Observed fault").fill(fault);
+    await other.route(
+      "**/rest/v1/rpc/create_building_defect*",
+      async (route) => {
+        const response = await route.fetch();
+        expect(response.ok()).toBe(true);
+        await route.abort("failed");
+      },
+      { times: 1 },
+    );
+    await other.getByRole("button", { name: "Create defect" }).click();
+    await expect(
+      other.locator("form[aria-busy]").getByRole("alert"),
+    ).toContainText("Unable to confirm");
+    await expect(other.getByLabel("Observed fault")).toHaveValue(fault);
+    const first = await f.admin
+      .from("service_requests")
+      .select("id, site_id, contract_id, building_id")
+      .eq("user_id", f.users[3].id);
+    expect(first.error).toBeNull();
+    expect(first.data).toHaveLength(1);
+    const defect = first.data![0];
+    expect(defect).toMatchObject({
+      site_id: site,
+      contract_id: ids[0],
+      building_id: b1,
+    });
+    await other.getByRole("button", { name: "Create defect" }).click();
+    await expect(other).toHaveURL("/dashboard/requests/" + defect.id);
+    await expect(other.getByText(fault, { exact: true })).toBeVisible();
+    expect(
+      (
+        await f.admin
+          .from("service_requests")
+          .select("id")
+          .eq("user_id", f.users[3].id)
+      ).data,
+    ).toEqual([{ id: defect.id }]);
+    expect(
+      (
+        await f.admin
+          .from("request_events")
+          .select("id")
+          .eq("request_id", defect.id)
+      ).data,
+    ).toHaveLength(1);
+    await page.goto("/dashboard/staff");
+    await expect(
+      page.getByRole("row").filter({ hasText: fault }),
+    ).toBeVisible();
+    await other.getByLabel("Assigned engineer").selectOption(f.users[3].id);
+    await other.getByRole("button", { name: "Assign and start work" }).click();
+    await other
+      .getByLabel("Completed work")
+      .fill("Connector repaired and video verified");
+    await other
+      .getByRole("button", { name: "Close request", exact: true })
+      .click();
+    await expect(
+      other.getByRole("heading", { name: "Work completed" }),
+    ).toBeVisible();
+    await expect(other.getByText(fault, { exact: true })).toBeVisible();
+    await other.getByRole("link", { name: /Contract building/ }).click();
+    await expect(other).toHaveURL(buildingPath);
+    await expect(
+      other.getByText("Result: Connector repaired and video verified"),
+    ).toBeVisible();
+    await other.reload();
+    await expect(other.getByText(fault, { exact: true })).toBeVisible();
+    expect(
+      (
+        await f.admin
+          .from("request_events")
+          .select("id")
+          .eq("request_id", defect.id)
+      ).data,
+    ).toHaveLength(3);
+    await other.goto(otherBase + "/buildings/" + b1);
+    await expect(
+      other.getByText("No defects recorded for this contract building."),
+    ).toBeVisible();
     await other.goto(otherBase + "/buildings/" + b2);
     await expect(
       other.getByRole("heading", { name: "Site or building unavailable" }),
@@ -661,8 +748,49 @@ test("contract buildings stay scoped to the contract and internal staff on mobil
         })
       ).status(),
     ).toBe(403);
+    // A revoked creator loses both their own internal record and history.
+    expect(
+      (
+        await f.admin
+          .from("service_staff")
+          .update({ is_active: false })
+          .eq("user_id", f.users[3].id)
+      ).error,
+    ).toBeNull();
+    expect(
+      (
+        await f.clients[3]
+          .from("service_requests")
+          .select("id")
+          .eq("id", defect.id)
+      ).data,
+    ).toEqual([]);
+    expect(
+      (
+        await f.clients[3]
+          .from("request_events")
+          .select("id")
+          .eq("request_id", defect.id)
+      ).data,
+    ).toEqual([]);
     await other.context().clearCookies();
     await f.login(other, 1);
+    expect(
+      (
+        await f.clients[1]
+          .from("service_requests")
+          .select("id")
+          .eq("id", defect.id)
+      ).data,
+    ).toEqual([]);
+    expect(
+      (
+        await f.clients[1]
+          .from("request_events")
+          .select("id")
+          .eq("request_id", defect.id)
+      ).data,
+    ).toEqual([]);
     await other.goto(base + "/buildings/" + b1);
     await expect(
       other.getByRole("heading", { name: "Site or building unavailable" }),

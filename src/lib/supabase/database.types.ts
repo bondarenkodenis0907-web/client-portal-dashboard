@@ -312,6 +312,10 @@ export type Database = {
       service_requests: {
         Row: {
           assigned_to: string | null;
+          building_id: string | null;
+          contract_id: string | null;
+          equipment_location: string | null;
+          site_id: string | null;
           closed_at: string | null;
           created_at: string;
           description: string;
@@ -330,6 +334,10 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           assigned_to?: string | null;
+          building_id?: string | null;
+          contract_id?: string | null;
+          equipment_location?: string | null;
+          site_id?: string | null;
           closed_at?: string | null;
           created_at?: string;
           description: string;
@@ -347,6 +355,10 @@ export type Database = {
         };
         Update: {
           assigned_to?: string | null;
+          building_id?: string | null;
+          contract_id?: string | null;
+          equipment_location?: string | null;
+          site_id?: string | null;
           closed_at?: string | null;
           created_at?: string;
           description?: string;
@@ -363,6 +375,13 @@ export type Database = {
           version?: number;
         };
         Relationships: [
+          {
+            foreignKeyName: "service_requests_building_context_fkey";
+            columns: ["site_id", "contract_id", "building_id"];
+            isOneToOne: false;
+            referencedRelation: "contract_buildings";
+            referencedColumns: ["site_id", "contract_id", "building_id"];
+          },
           {
             foreignKeyName: "service_requests_assigned_to_fkey";
             columns: ["assigned_to"];
@@ -464,6 +483,45 @@ export type Database = {
         Args: { p_version_id: string };
         Returns: { filename: string; pdf_base64: string; sha256: string }[];
       };
+      create_building_defect: {
+        Args: {
+          p_description: string;
+          p_operation_key: string;
+          p_priority: string;
+          p_site_id: string;
+          p_contract_id: string;
+          p_building_id: string;
+          p_equipment_location: string;
+          p_system: string;
+        };
+        Returns: {
+          assigned_to: string | null;
+          building_id: string | null;
+          contract_id: string | null;
+          equipment_location: string | null;
+          site_id: string | null;
+          closed_at: string | null;
+          created_at: string;
+          description: string;
+          expected_version: number | null;
+          id: string;
+          operation_key: string | null;
+          priority: string;
+          resolution: string | null;
+          site: string;
+          status: string;
+          system: string;
+          updated_at: string;
+          user_id: string;
+          version: number;
+        }[];
+        SetofOptions: {
+          from: "*";
+          to: "service_requests";
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
       create_service_request: {
         Args: {
           p_description: string;
@@ -474,6 +532,10 @@ export type Database = {
         };
         Returns: {
           assigned_to: string | null;
+          building_id: string | null;
+          contract_id: string | null;
+          equipment_location: string | null;
+          site_id: string | null;
           closed_at: string | null;
           created_at: string;
           description: string;
@@ -506,6 +568,10 @@ export type Database = {
         };
         Returns: {
           assigned_to: string | null;
+          building_id: string | null;
+          contract_id: string | null;
+          equipment_location: string | null;
+          site_id: string | null;
           closed_at: string | null;
           created_at: string;
           description: string;

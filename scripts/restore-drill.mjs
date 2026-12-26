@@ -259,6 +259,21 @@ async function seed(status, fixture) {
     ).error,
     null,
   );
+  const defectArgs = {
+    p_operation_key: randomUUID(),
+    p_site_id: fixture.siteIds[0],
+    p_contract_id: fixture.contractIds[0],
+    p_building_id: fixture.buildingIds[0],
+    p_system: "CCTV",
+    p_equipment_location: "Synthetic cabinet",
+    p_description: "Restore building defect observation",
+    p_priority: "medium",
+  };
+  const defect = await clients[2]
+    .rpc("create_building_defect", defectArgs)
+    .single();
+  assert.equal(defect.error, null);
+  fixture.buildingDefect = { id: defect.data.id, args: defectArgs };
   const inactive = await admin
     .from("service_staff")
     .update({ is_active: false })
@@ -292,7 +307,7 @@ export async function cleanup(status, fixture) {
     if (!/^[0-9a-f-]{36}$/.test(id)) throw Error("Invalid fixture contract");
     sql(
       container,
-      `begin; ${fixture.contractBuildingLinks ? `delete from public.contract_buildings where contract_id='${id}'::uuid;` : ""}
+      `begin; ${fixture.buildingDefect ? `delete from public.service_requests where contract_id='${id}'::uuid;` : ""} ${fixture.contractBuildingLinks ? `delete from public.contract_buildings where contract_id='${id}'::uuid;` : ""}
       delete from public.contract_events where contract_id='${id}'::uuid;
       delete from private.contract_files where version_id in(select id from public.contract_versions where contract_id='${id}'::uuid);
       delete from public.contract_versions where contract_id='${id}'::uuid;
@@ -423,7 +438,51 @@ export async function probes(status, fixture, sourceToken, sourceRefresh) {
     .order("id", { ascending: false })
     .limit(1)
     .single();
-  const expected = [2, 1, 3, 0];
+  if (fixture.buildingDefect) {
+    const { id, args } = fixture.buildingDefect;
+    for (let i = 0; i < clients.length; i++) {
+      const visible = await clients[i]
+        .from("service_requests")
+        .select(
+          "id,site_id,contract_id,building_id,equipment_location,description",
+        )
+        .eq("id", id);
+      assert.equal(visible.error, null);
+      assert.deepEqual(
+        visible.data,
+        i === 2
+          ? [
+              {
+                id,
+                site_id: args.p_site_id,
+                contract_id: args.p_contract_id,
+                building_id: args.p_building_id,
+                equipment_location: args.p_equipment_location,
+                description: args.p_description,
+              },
+            ]
+          : [],
+      );
+      const history = await clients[i]
+        .from("request_events")
+        .select("id")
+        .eq("request_id", id);
+      assert.equal(history.error, null);
+      assert.equal(history.data.length, i === 2 ? 1 : 0);
+    }
+    const replay = await clients[2]
+      .rpc("create_building_defect", args)
+      .single();
+    assert.equal(replay.error, null);
+    assert.equal(replay.data.id, id);
+    const events = await clients[2]
+      .from("request_events")
+      .select("id")
+      .eq("request_id", id);
+    assert.equal(events.error, null);
+    assert.equal(events.data.length, 1);
+  }
+  const expected = [2, 1, fixture.buildingDefect ? 4 : 3, 0];
   for (let index = 0; index < 4; index++) {
     const result = await clients[index].from("service_requests").select("id");
     assert.equal(result.error, null);

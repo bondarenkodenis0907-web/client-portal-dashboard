@@ -17,11 +17,13 @@ export function RequestDetail({
   history: serverHistory,
   staff: serverStaff,
   isStaff,
+  contractLabel,
 }: {
   request: ServiceRequest;
   history: RequestHistoryPage;
   staff: StaffMember[];
   isStaff: boolean;
+  contractLabel: string | null;
 }) {
   const [local, setLocal] = useState<{
     request: ServiceRequest;
@@ -65,6 +67,14 @@ export function RequestDetail({
       >
         ← {isStaff ? "Service queue" : "My requests"}
       </Link>
+      {request.site_id && request.contract_id && request.building_id && (
+        <Link
+          href={`/dashboard/sites/${request.site_id}/contracts/${request.contract_id}/buildings/${request.building_id}`}
+          className="block text-sm font-semibold text-blue-700"
+        >
+          ← Contract building{contractLabel ? `: ${contractLabel}` : ""}
+        </Link>
+      )}
       <header>
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="min-w-0 max-w-full text-[28px] font-semibold tracking-tight">
@@ -84,6 +94,11 @@ export function RequestDetail({
             <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">
               {request.description}
             </p>
+            {request.equipment_location && (
+              <p className="mt-3 text-sm text-slate-600">
+                Equipment / location: {request.equipment_location}
+              </p>
+            )}
             <p className="mt-5 text-sm text-slate-600">
               Assigned engineer:{" "}
               <span className="font-medium text-slate-900">
