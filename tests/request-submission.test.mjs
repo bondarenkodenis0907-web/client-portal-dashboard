@@ -71,3 +71,29 @@ test("unavailable, corrupt or non-persistent storage fails before sending", () =
   );
   assert.equal(pendingSubmission(retained, "a"), first);
 });
+
+test("contract building submissions have independent retry journals", () => {
+  const storage = journal();
+  assert.equal(
+    pendingSubmission(storage, "a", () => first, "contract-a:building"),
+    first,
+  );
+  assert.equal(
+    pendingSubmission(storage, "a", () => second, "contract-b:building"),
+    second,
+  );
+  assert.equal(
+    pendingSubmission(storage, "a", () => second, "contract-a:building"),
+    first,
+  );
+  assert.equal(
+    pendingSubmission(storage, "a", () => second),
+    second,
+  );
+  finishSubmission(storage, "a", first, "contract-a:building");
+  assert.equal(
+    pendingSubmission(storage, "a", () => first, "contract-b:building"),
+    second,
+  );
+  assert.equal(pendingSubmission(storage, "a"), second);
+});

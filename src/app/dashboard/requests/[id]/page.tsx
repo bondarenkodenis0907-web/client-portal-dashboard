@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { RequestDetail } from "@/components/portal/RequestDetail";
 import { isTransientAuthError } from "@/lib/auth-errors";
 import { getRequestHistoryPage } from "@/lib/request-history";
+import { getWorkspaceContract } from "@/lib/contract-workspace";
 import { requestColumns, parseServiceRequest } from "@/lib/requests";
 
 export default async function RequestPage({
@@ -41,10 +42,20 @@ export default async function RequestPage({
     throw new Error("The request could not be loaded. Please try again.");
   if (!request.data) notFound();
   const members = staff.data ?? [];
+  const contract =
+    request.data.site_id && request.data.contract_id
+      ? await getWorkspaceContract(
+          request.data.site_id,
+          request.data.contract_id,
+        )
+      : null;
   return (
     <RequestDetail
       key={request.data.id}
       request={parseServiceRequest(request.data)}
+      contractLabel={
+        contract ? `${contract.contract_number} · ${contract.title}` : null
+      }
       history={events}
       staff={members}
       isStaff={members.some(

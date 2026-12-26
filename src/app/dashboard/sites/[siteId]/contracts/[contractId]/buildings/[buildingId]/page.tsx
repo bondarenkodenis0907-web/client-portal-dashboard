@@ -1,17 +1,32 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getSite, isFacilityId } from "@/lib/facility-directory";
+import {
+  facilityClient,
+  facilityPage,
+  getSite,
+  isFacilityId,
+} from "@/lib/facility-directory";
 import {
   getWorkspaceBuilding,
   getWorkspaceContract,
   workspaceAccess,
 } from "@/lib/contract-workspace";
+import { BuildingDefectForm } from "@/components/portal/BuildingDefectForm";
+import { DirectoryPages } from "@/components/portal/FacilityDirectory";
+import { PriorityBadge, StatusBadge } from "@/components/portal/StatusBadge";
+import {
+  formatRequestDate,
+  parseServiceRequest,
+  requestColumns,
+} from "@/lib/requests";
 import { PortalIcon } from "@/components/portal/PortalIcon";
 
 export default async function ContractBuildingPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ siteId: string; contractId: string; buildingId: string }>;
+  searchParams: Promise<{ page?: string | string[] }>;
 }) {
   const { siteId, contractId, buildingId } = await params;
   if (
@@ -25,6 +40,23 @@ export default async function ContractBuildingPage({
     getWorkspaceBuilding(siteId, contractId, buildingId),
   ]);
   if (!site || !contract || !building) notFound();
+  const page = facilityPage((await searchParams).page);
+  const client = await facilityClient();
+  const result = await client
+    .from("service_requests")
+    .select(requestColumns, { count: "exact" })
+    .eq("site_id", site.id)
+    .eq("contract_id", contract.id)
+    .eq("building_id", building.id)
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .range((page - 1) * 50, page * 50 - 1)
+    .retry(false);
+  if (result.error)
+    throw Error("Building defects could not be loaded. Please retry.");
+  const defects = (result.data ?? []).map(parseServiceRequest);
+  const canCreate = !site.is_archived && contract.state === "active";
+  const path = `/dashboard/sites/${site.id}/contracts/${contract.id}/buildings/${building.id}`;
   return (
     <section>
       <Link
@@ -63,14 +95,65 @@ export default async function ContractBuildingPage({
           </div>
         </dl>
       </div>
+      <h2 className="mt-8 text-xl font-semibold">
+        Defects and service requests
+      </h2>
+      <div className="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
+        {canCreate ? (
+          <BuildingDefectForm
+            key={path}
+            siteId={site.id}
+            contractId={contract.id}
+            buildingId={building.id}
+          />
+        ) : (
+          <p className="rounded-xl border bg-white p-5 text-sm text-slate-600">
+            New defects are disabled for archived sites and inactive contracts.
+            Existing history is still available.
+          </p>
+        )}
+        <section aria-label="Building defects" className="min-w-0 space-y-3">
+          {defects.length === 0 && (
+            <p className="rounded-xl border bg-white p-5 text-sm text-slate-600">
+              {result.count
+                ? "No defects on this page."
+                : "No defects recorded for this contract building."}
+            </p>
+          )}
+          {defects.map((defect) => (
+            <article
+              key={defect.id}
+              className="rounded-xl border border-slate-200 bg-white p-4 [overflow-wrap:anywhere]"
+            >
+              <div className="flex flex-wrap gap-2">
+                <StatusBadge status={defect.status} />
+                <PriorityBadge priority={defect.priority} />
+              </div>
+              <Link
+                href={`/dashboard/requests/${defect.id}`}
+                className="mt-3 block font-semibold text-blue-700 underline"
+              >
+                {defect.system} · {defect.equipment_location}
+              </Link>
+              <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">
+                {defect.description}
+              </p>
+              {defect.resolution && (
+                <p className="mt-2 whitespace-pre-wrap text-sm text-emerald-800">
+                  Result: {defect.resolution}
+                </p>
+              )}
+              <p className="mt-2 text-xs text-slate-500">
+                {formatRequestDate(defect.created_at)}
+              </p>
+            </article>
+          ))}
+          <DirectoryPages path={path} page={page} total={result.count ?? 0} />
+        </section>
+      </div>
       <h2 className="mt-8 text-xl font-semibold">Building workspace</h2>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        {[
-          "Defects and service requests",
-          "Battery measurements",
-          "Maintenance calendar",
-          "Work history",
-        ].map((name) => (
+        {["Battery measurements", "Maintenance calendar"].map((name) => (
           <article
             key={name}
             className="rounded-xl border border-slate-200 bg-white p-5"

@@ -160,6 +160,11 @@ export function StaffQueue({
                       <p className="mt-1 line-clamp-2 text-xs text-slate-600">
                         {request.description}
                       </p>
+                      {request.equipment_location && (
+                        <p className="mt-1 text-xs text-slate-500">
+                          Internal defect · {request.equipment_location}
+                        </p>
+                      )}
                     </td>
                     <td className="p-4">{request.system}</td>
                     <td className="p-4">

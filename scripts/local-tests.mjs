@@ -191,6 +191,8 @@ function verify(recordSnapshot = false) {
     'input_checks', (select count(*) from pg_constraint where conrelid='public.service_requests'::regclass and conname like '%_input_check'),
     'submission_unique', exists(select 1 from pg_constraint where conrelid='public.service_requests'::regclass and conname='service_requests_user_operation_key' and contype='u'),
     'submission_rpc', exists(select 1 from pg_proc where oid=to_regprocedure('public.create_service_request(uuid,text,text,text,text)') and not prosecdef and proconfig @> array['search_path=""']),
+    'defect_rpc', exists(select 1 from pg_proc where oid=to_regprocedure('public.create_building_defect(uuid,uuid,uuid,uuid,text,text,text,text)') and not prosecdef and proconfig @> array['search_path=""']),
+    'defect_fk', exists(select 1 from pg_constraint where conrelid='public.service_requests'::regclass and conname='service_requests_building_context_fkey' and contype='f' and convalidated),
     'processing_rpc', exists(select 1 from pg_proc where oid=to_regprocedure('public.process_service_request(uuid,integer,uuid,text,text)') and not prosecdef and proconfig @> array['search_path=""']),
     'version_guard', exists(select 1 from pg_trigger where tgrelid='public.service_requests'::regclass and tgname='check_request_version' and tgenabled='O'),
     'version_input', exists(select 1 from pg_constraint where conrelid='public.service_requests'::regclass and conname='service_requests_expected_version_transient'),
@@ -219,6 +221,8 @@ function verify(recordSnapshot = false) {
     !schema.submission_unique ||
     !schema.submission_rpc ||
     !schema.processing_rpc ||
+    !schema.defect_rpc ||
+    !schema.defect_fk ||
     !schema.version_guard ||
     !schema.version_input ||
     schema.maintenance_triggers !== 14 ||

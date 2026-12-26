@@ -21,6 +21,10 @@ export type ServiceRequest = Omit<
     | "updated_at"
     | "closed_at"
     | "version"
+    | "site_id"
+    | "contract_id"
+    | "building_id"
+    | "equipment_location"
   >,
   "status" | "priority"
 > & {
@@ -44,7 +48,7 @@ export type RequestEvent = Omit<
 > & { status: RequestStatus };
 
 export const requestColumns =
-  "id, site, system, description, priority, status, assigned_to, resolution, created_at, updated_at, closed_at, version";
+  "id, site, system, description, priority, status, assigned_to, resolution, created_at, updated_at, closed_at, version, site_id, contract_id, building_id, equipment_location";
 
 export function isRequestStatus(value: string): value is RequestStatus {
   return value === "new" || value === "in_progress" || value === "closed";

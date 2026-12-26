@@ -37,7 +37,7 @@ export async function getRequestPage(
       search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
     );
     query = query.or(
-      ["site", "system", "description"]
+      ["site", "system", "description", "equipment_location"]
         .map((column) => `${column}.imatch.${pattern}`)
         .join(","),
     );
