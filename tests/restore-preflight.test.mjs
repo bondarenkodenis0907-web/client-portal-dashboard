@@ -61,6 +61,7 @@ test("provider, SSO, MFA, hook, Vault and application rows refuse before replace
     row("public", "contracts"),
     row("public", "contract_versions"),
     row("public", "contract_events"),
+    row("public", "contract_buildings"),
     row("private", "contract_files"),
   ]) {
     const catalog = { schemas: [relation.schema], relations: [relation] };
@@ -129,11 +130,11 @@ test("restored SQL count follows the archived test suite and rejects missing or 
         ).toString("base64"),
       ]),
   );
-  assert.equal(restoredSqlTestCount(files), 346);
-  assert.equal(restoredSqlTestPaths(files).length, 10);
+  assert.equal(restoredSqlTestCount(files), 385);
+  assert.equal(restoredSqlTestPaths(files).length, 11);
   delete files["supabase/tests/maintenance.test.sql"];
-  assert.equal(restoredSqlTestCount(files), 316);
-  assert.equal(restoredSqlTestPaths(files).length, 9);
+  assert.equal(restoredSqlTestCount(files), 355);
+  assert.equal(restoredSqlTestPaths(files).length, 10);
   assert(
     !restoredSqlTestPaths(files).includes(
       "supabase/tests/maintenance.test.sql",

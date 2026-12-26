@@ -60,6 +60,7 @@ const relations = new Map([
     "contracts",
     "contract_versions",
     "contract_events",
+    "contract_buildings",
   ].map((name) => [`public.${name}`, { kind: "r", extension: null }]),
   ...[
     "auth.refresh_tokens_id_seq",

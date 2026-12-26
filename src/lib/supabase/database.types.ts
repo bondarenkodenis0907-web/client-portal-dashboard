@@ -9,6 +9,30 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      contract_buildings: {
+        Row: {
+          site_id: string;
+          contract_id: string;
+          building_id: string;
+          linked_by: string;
+          linked_at: string;
+        };
+        Insert: {
+          site_id: string;
+          contract_id: string;
+          building_id: string;
+          linked_by?: string;
+          linked_at?: string;
+        };
+        Update: {
+          site_id?: string;
+          contract_id?: string;
+          building_id?: string;
+          linked_by?: string;
+          linked_at?: string;
+        };
+        Relationships: [];
+      };
       facility_managers: {
         Row: { user_id: string; is_active: boolean };
         Insert: { user_id: string; is_active?: boolean };
@@ -372,6 +396,33 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      workspace_access: { Args: Record<string, never>; Returns: boolean };
+      workspace_contracts: {
+        Args: { p_site_id: string };
+        Returns: {
+          id: string;
+          site_id: string;
+          created_at: string;
+          title: string;
+          contract_number: string;
+          starts_on: string;
+          ends_on: string;
+          state: string;
+          has_published_document: boolean;
+        }[];
+      };
+      workspace_buildings: {
+        Args: { p_site_id: string; p_contract_id: string; p_linked: boolean };
+        Returns: { id: string; name: string; address: string }[];
+      };
+      link_contract_building: {
+        Args: {
+          p_site_id: string;
+          p_contract_id: string;
+          p_building_id: string;
+        };
+        Returns: boolean;
+      };
       contract_summaries: {
         Args: { p_site_id: string };
         Returns: {

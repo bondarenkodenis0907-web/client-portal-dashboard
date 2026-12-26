@@ -38,11 +38,19 @@ export function DirectoryPages({
   path,
   page,
   total,
+  query = {},
+  pageKey = "page",
 }: {
   path: string;
   page: number;
   total: number;
+  query?: Record<string, string>;
+  pageKey?: string;
 }) {
+  const href = (next: number) =>
+    path +
+    "?" +
+    new URLSearchParams({ ...query, [pageKey]: String(next) }).toString();
   const last = Math.max(1, Math.ceil(total / 50));
   return (
     <nav
@@ -51,7 +59,7 @@ export function DirectoryPages({
     >
       {page > 1 && (
         <Link
-          href={`${path}?page=${page - 1}`}
+          href={`${href(page - 1)}`}
           className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-blue-700"
         >
           Previous page
@@ -62,7 +70,7 @@ export function DirectoryPages({
       </span>
       {page < last && (
         <Link
-          href={`${path}?page=${page + 1}`}
+          href={`${href(page + 1)}`}
           className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-blue-700"
         >
           Next page
