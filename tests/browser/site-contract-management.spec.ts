@@ -51,6 +51,7 @@ async function fixture() {
         ],
         {
           input: `begin;
+    delete from public.contract_buildings where site_id='${id}';
     delete from public.contract_events where contract_id in(select id from public.contracts where site_id='${id}');
     delete from private.contract_files where version_id in(select v.id from public.contract_versions v join public.contracts c on c.id=v.contract_id where c.site_id='${id}');
     delete from public.contract_versions where contract_id in(select id from public.contracts where site_id='${id}');
@@ -530,6 +531,143 @@ test("contract editor keeps route identities; uppercase UUID writes acknowledge 
       ).data,
     ).toEqual({ published_version_id: version, revision: 2 });
   } finally {
+    await f.cleanup();
+  }
+});
+
+test("contract buildings stay scoped to the contract and internal staff on mobile", async ({
+  page,
+  browser,
+}) => {
+  const f = await fixture();
+  const mobile = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+  });
+  const other = await mobile.newPage();
+  try {
+    const site = f.sites[0],
+      b1 = randomUUID(),
+      b2 = randomUUID(),
+      foreign = randomUUID();
+    const ids = [randomUUID(), randomUUID()];
+    expect(
+      (
+        await f.admin.from("buildings").insert([
+          {
+            id: b1,
+            site_id: site,
+            name: "Building Alpha",
+            address: "Test street 1",
+          },
+          { id: b2, site_id: site, name: "Building Beta" },
+          { id: foreign, site_id: f.sites[1], name: "Foreign building" },
+        ])
+      ).error,
+    ).toBeNull();
+    for (const [i, id] of ids.entries()) {
+      expect(
+        (
+          await f.clients[0].rpc("save_contract_version", {
+            p_contract_id: id,
+            p_site_id: site,
+            p_version_id: randomUUID(),
+            p_expected_revision: 0,
+            p_details: {
+              number: "CP-B0" + i,
+              title: "Workspace contract " + i,
+              customer: "Fixture",
+              provider: "Service",
+              starts_on: "2026-01-01",
+              ends_on: "",
+              state: "active",
+              responsible_id: f.users[0].id,
+              notes: "",
+            },
+            p_filename: "fixture.pdf",
+            p_pdf_base64: Buffer.from("%PDF-1.4 fixture").toString("base64"),
+          })
+        ).error,
+      ).toBeNull();
+    }
+    await f.login(page);
+    const base = `/dashboard/sites/${site}/contracts/${ids[0]}`;
+    await page.goto(`/dashboard/sites/${site}/contracts`);
+    await page.getByRole("link", { name: /Workspace contract 0/ }).click();
+    await expect(
+      page.getByRole("heading", { name: "Buildings in this contract" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("No buildings linked to this contract yet."),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("option", { name: "Foreign building" }),
+    ).toHaveCount(0);
+    for (const id of [b1, b2]) {
+      await page.getByLabel("Add existing building").selectOption(id);
+      await page.getByRole("button", { name: "Link building" }).click();
+      await expect(
+        page.getByRole("link", {
+          name: new RegExp(id === b1 ? "Building Alpha" : "Building Beta"),
+        }),
+      ).toBeVisible();
+    }
+    await page.reload();
+    await expect(page.getByText("2 linked")).toBeVisible();
+    const otherBase = `/dashboard/sites/${site}/contracts/${ids[1]}`;
+    await page.goto(otherBase);
+    await page.getByLabel("Add existing building").selectOption(b1);
+    await page.getByRole("button", { name: "Link building" }).click();
+    await expect(page.getByText("1 linked")).toBeVisible();
+    await expect(page.getByRole("link", { name: /Building Beta/ })).toHaveCount(
+      0,
+    );
+    const denied = await page.request.post("/api/facility/contract-buildings", {
+      headers: { Origin: new URL(page.url()).origin },
+      data: { siteId: site, contractId: ids[1], buildingId: foreign },
+    });
+    expect(denied.status()).toBe(404);
+    await f.login(other, 3);
+    await other.goto(`/dashboard/sites/${site}/contracts`);
+    await other.getByRole("link", { name: /Workspace contract 0/ }).click();
+    await other.getByRole("link", { name: /Building Alpha/ }).click();
+    await expect(other).toHaveURL(base + "/buildings/" + b1);
+    await expect(
+      other.getByRole("heading", { name: "Building Alpha" }),
+    ).toBeVisible();
+    await expect(other.getByText("Battery measurements")).toBeVisible();
+    expect(
+      await other.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await other.goto(otherBase + "/buildings/" + b2);
+    await expect(
+      other.getByRole("heading", { name: "Site or building unavailable" }),
+    ).toBeVisible();
+    await other.goto(base);
+    await expect(
+      other.getByRole("button", { name: "Link building" }),
+    ).toHaveCount(0);
+    expect(
+      (
+        await other.request.post("/api/facility/contract-buildings", {
+          headers: { Origin: new URL(other.url()).origin },
+          data: { siteId: site, contractId: ids[0], buildingId: b1 },
+        })
+      ).status(),
+    ).toBe(403);
+    await other.context().clearCookies();
+    await f.login(other, 1);
+    await other.goto(base + "/buildings/" + b1);
+    await expect(
+      other.getByRole("heading", { name: "Site or building unavailable" }),
+    ).toBeVisible();
+    expect(
+      (await f.clients[1].from("contract_buildings").select("building_id"))
+        .data,
+    ).toEqual([]);
+  } finally {
+    await mobile.close();
     await f.cleanup();
   }
 });

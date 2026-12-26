@@ -7,6 +7,10 @@ import {
   isFacilityId,
 } from "@/lib/facility-directory";
 import { listContracts, managementAccess } from "@/lib/facility-management";
+import {
+  listWorkspaceContracts,
+  workspaceAccess,
+} from "@/lib/contract-workspace";
 import { DirectoryPages } from "@/components/portal/FacilityDirectory";
 export default async function Contracts({
   params,
@@ -20,8 +24,9 @@ export default async function Contracts({
   const site = await getSite(siteId);
   if (!site) notFound();
   const page = facilityPage((await searchParams).page);
+  const staff = await workspaceAccess();
   const [contracts, manager] = await Promise.all([
-    listContracts(siteId, page),
+    staff ? listWorkspaceContracts(siteId, page) : listContracts(siteId, page),
     managementAccess(await facilityClient()),
   ]);
   return (
@@ -53,7 +58,11 @@ export default async function Contracts({
             <span className="block break-words font-semibold">{c.title}</span>
             <span className="mt-1 block text-sm text-slate-500">
               {c.contract_number} ·{" "}
-              {c.published_version_id
+              {(
+                "has_published_document" in c
+                  ? c.has_published_document
+                  : c.published_version_id
+              )
                 ? "Published version available"
                 : "Internal"}
             </span>

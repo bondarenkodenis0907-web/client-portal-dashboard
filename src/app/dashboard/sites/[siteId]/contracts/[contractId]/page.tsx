@@ -13,26 +13,51 @@ import {
 } from "@/lib/facility-management";
 import { contractDetails } from "@/lib/contract-policy";
 import { DirectoryPages } from "@/components/portal/FacilityDirectory";
+import { ContractWorkspace } from "@/components/portal/ContractWorkspace";
+import {
+  getWorkspaceContract,
+  workspaceAccess,
+} from "@/lib/contract-workspace";
 import { PublishVersion } from "@/components/portal/FacilityForms";
 export default async function Page({
   params,
   searchParams,
 }: {
   params: Promise<{ siteId: string; contractId: string }>;
-  searchParams: Promise<{ page?: string | string[] }>;
+  searchParams: Promise<{
+    page?: string | string[];
+    tab?: string | string[];
+    addPage?: string | string[];
+  }>;
 }) {
   const { siteId, contractId } = await params;
   if (!isFacilityId(siteId) || !isFacilityId(contractId)) notFound();
-  const [site, contract] = await Promise.all([
+  const query = await searchParams;
+  const [site, staff, manager] = await Promise.all([
     getSite(siteId),
-    getContract(siteId, contractId),
-  ]);
-  if (!site || !contract) notFound();
-  const page = facilityPage((await searchParams).page);
-  const [versions, manager] = await Promise.all([
-    contractVersions(contractId, page),
+    workspaceAccess(),
     managementAccess(await facilityClient()),
   ]);
+  if (!site) notFound();
+  const base = `/dashboard/sites/${siteId}/contracts/${contractId}`;
+  if (staff && query.tab !== "documents") {
+    const workspace = await getWorkspaceContract(siteId, contractId);
+    if (!workspace) notFound();
+    return (
+      <ContractWorkspace
+        site={site}
+        contract={workspace}
+        manager={manager}
+        page={facilityPage(query.page)}
+        addPage={facilityPage(query.addPage)}
+      />
+    );
+  }
+  if (!staff && query.tab === "buildings") notFound();
+  const contract = await getContract(siteId, contractId);
+  if (!contract) notFound();
+  const page = facilityPage(query.page);
+  const versions = await contractVersions(contractId, page);
   return (
     <section>
       <Link
@@ -52,6 +77,19 @@ export default async function Page({
           </Link>
         )}
       </div>
+      {staff && (
+        <nav
+          aria-label="Contract workspace"
+          className="mt-4 flex gap-4 text-sm"
+        >
+          <Link className="text-blue-700" href={base}>
+            Buildings
+          </Link>
+          <span aria-current="page" className="font-semibold">
+            Documents
+          </span>
+        </nav>
+      )}
       {manager && contract.published_version_id && (
         <PublishVersion
           key={`remove-${contract.revision}`}
@@ -126,6 +164,7 @@ export default async function Page({
         path={`/dashboard/sites/${siteId}/contracts/${contractId}`}
         page={page}
         total={versions.total}
+        query={staff ? { tab: "documents" } : {}}
       />
     </section>
   );

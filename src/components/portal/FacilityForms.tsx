@@ -197,7 +197,7 @@ export function ContractForm({
         filename: file.name,
         pdf_base64: await pdfBase64(file),
       });
-      router.push(`/dashboard/sites/${siteId}/contracts/${id}`);
+      router.push(`/dashboard/sites/${siteId}/contracts/${id}?tab=documents`);
       router.refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Save is not confirmed.");

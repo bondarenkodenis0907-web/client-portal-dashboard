@@ -216,6 +216,7 @@ async function seed(status, fixture) {
     ).error,
     null,
   );
+  fixture.contractBuildingLinks = true;
   fixture.contractIds = [randomUUID(), randomUUID()];
   fixture.contractVersionIds = [randomUUID(), randomUUID()];
   for (let i = 0; i < 2; i++) {
@@ -240,6 +241,13 @@ async function seed(status, fixture) {
       p_pdf_base64: pdf.toString("base64"),
     });
     assert.equal(saved.error, null);
+    const link = await clients[2].rpc("link_contract_building", {
+      p_site_id: fixture.siteIds[i],
+      p_contract_id: fixture.contractIds[i],
+      p_building_id: fixture.buildingIds[i],
+    });
+    assert.equal(link.error, null);
+    assert.equal(link.data, true);
   }
   assert.equal(
     (
@@ -284,7 +292,8 @@ export async function cleanup(status, fixture) {
     if (!/^[0-9a-f-]{36}$/.test(id)) throw Error("Invalid fixture contract");
     sql(
       container,
-      `begin; delete from public.contract_events where contract_id='${id}'::uuid;
+      `begin; ${fixture.contractBuildingLinks ? `delete from public.contract_buildings where contract_id='${id}'::uuid;` : ""}
+      delete from public.contract_events where contract_id='${id}'::uuid;
       delete from private.contract_files where version_id in(select id from public.contract_versions where contract_id='${id}'::uuid);
       delete from public.contract_versions where contract_id='${id}'::uuid;
       delete from public.contracts where id='${id}'::uuid; commit;`,
@@ -358,6 +367,25 @@ export async function probes(status, fixture, sourceToken, sourceRefresh) {
         visible.data.map((c) => c.id).sort(),
         [...expected].sort(),
       );
+    }
+    if (fixture.contractBuildingLinks) {
+      for (let i = 0; i < clients.length; i++) {
+        const links = await clients[i]
+          .from("contract_buildings")
+          .select("contract_id,building_id");
+        assert.equal(links.error, null);
+        const expected =
+          i === 2
+            ? fixture.contractIds.map((contract_id, j) => ({
+                contract_id,
+                building_id: fixture.buildingIds[j],
+              }))
+            : [];
+        assert.deepEqual(
+          links.data.sort((a, b) => a.contract_id.localeCompare(b.contract_id)),
+          expected.sort((a, b) => a.contract_id.localeCompare(b.contract_id)),
+        );
+      }
     }
     const file = await clients[0].rpc("download_contract_file", {
       p_version_id: fixture.contractVersionIds[0],
