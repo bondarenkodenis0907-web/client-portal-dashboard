@@ -559,8 +559,13 @@ test("contract buildings stay scoped to the contract and internal staff on mobil
             name: "Building Alpha",
             address: "Test street 1",
           },
-          { id: b2, site_id: site, name: "Building Beta" },
-          { id: foreign, site_id: f.sites[1], name: "Foreign building" },
+          { id: b2, site_id: site, name: "Building Beta", address: "" },
+          {
+            id: foreign,
+            site_id: f.sites[1],
+            name: "Foreign building",
+            address: "",
+          },
         ])
       ).error,
     ).toBeNull();
