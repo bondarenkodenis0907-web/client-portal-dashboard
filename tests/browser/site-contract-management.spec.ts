@@ -427,3 +427,109 @@ test("lost save acknowledgement keeps operation identity; role revoke and cross-
     await f.cleanup();
   }
 });
+
+test("contract editor keeps route identities; uppercase UUID writes acknowledge the canonical saved record", async ({
+  page,
+}) => {
+  const f = await fixture();
+  try {
+    await f.login(page);
+    const origin = new URL(page.url()).origin;
+    const site = f.sites[0];
+    const otherSite = f.sites[1];
+    const id = randomUUID();
+    const version = randomUUID();
+    const details = {
+      number: "ROUTE-1",
+      title: "Original contract",
+      customer: "Fixture customer",
+      provider: "Fixture service",
+      starts_on: "2026-01-01",
+      ends_on: "",
+      state: "draft",
+      responsible_id: f.users[0].id,
+      notes: "",
+    };
+    const saved = await page.request.post("/api/facility/manage", {
+      headers: { Origin: origin },
+      data: {
+        action: "contract",
+        id: id.toUpperCase(),
+        site_id: site.toUpperCase(),
+        version_id: version.toUpperCase(),
+        revision: 0,
+        details,
+        filename: "fixture.pdf",
+        pdf_base64: Buffer.from("%PDF-1.4\nFixture\n%%EOF").toString("base64"),
+      },
+    });
+    expect(saved.status()).toBe(200);
+    expect(await saved.json()).toMatchObject({
+      saved: true,
+      result: { id, version_id: version, revision: 1 },
+    });
+    expect(
+      (
+        await f.admin
+          .from("contracts")
+          .select("site_id,revision")
+          .eq("id", id)
+          .single()
+      ).data,
+    ).toEqual({ site_id: site, revision: 1 });
+
+    const draft = randomUUID();
+    await page.goto(
+      `/dashboard/sites/${site}/contracts/new?draft=${draft}&siteId=${otherSite}&contractId=${id}`,
+    );
+    await expect(
+      page.getByRole("heading", { name: "New contract", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Contract site 0", { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByLabel("Contract title")).toHaveValue("");
+
+    await page.goto(
+      `/dashboard/sites/${site}/contracts/${id}/new-version?draft=${draft}&siteId=${otherSite}&contractId=${randomUUID()}`,
+    );
+    await expect(
+      page.getByRole("heading", { name: "New contract version", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Contract site 0", { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByLabel("Contract title")).toHaveValue(details.title);
+
+    const published = await page.request.post("/api/facility/manage", {
+      headers: { Origin: origin },
+      data: {
+        action: "publish",
+        id: id.toUpperCase(),
+        revision: 1,
+        version_id: version.toUpperCase(),
+      },
+    });
+    expect(published.status()).toBe(200);
+    expect(await published.json()).toMatchObject({
+      saved: true,
+      result: { id, revision: 2 },
+    });
+    const missing = await page.request.post("/api/facility/manage", {
+      headers: { Origin: origin },
+      data: { action: "publish", id, revision: 2, version_id: randomUUID() },
+    });
+    expect(missing.status()).toBe(404);
+    expect(
+      (
+        await f.admin
+          .from("contracts")
+          .select("published_version_id,revision")
+          .eq("id", id)
+          .single()
+      ).data,
+    ).toEqual({ published_version_id: version, revision: 2 });
+  } finally {
+    await f.cleanup();
+  }
+});
