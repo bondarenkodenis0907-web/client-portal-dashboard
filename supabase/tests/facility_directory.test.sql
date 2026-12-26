@@ -78,7 +78,9 @@ select throws_ok($$update public.sites set name=name where false$$,'PT503',null,
 select throws_ok($$insert into public.buildings(site_id,name) values ('12000000-0000-4000-8000-000000000011','During maintenance')$$,'PT503',null,'Gate blocks privileged building insert');
 select throws_ok($$delete from public.site_memberships where false$$,'PT503',null,'Gate blocks privileged admission deletion');
 reset role;
-select throws_ok($$truncate public.buildings$$,'PT503',null,'Gate also blocks building truncate');
+-- Explicitly include the new dependent table so PostgreSQL reaches the gate,
+-- rather than rejecting the command at its foreign-key precheck.
+select throws_ok($truncate public.buildings, public.contract_buildings$,'PT503',null,'Gate also blocks building and contract-link truncate');
 update private.maintenance_state set enabled=false where singleton;
 set local role service_role;
 select lives_ok($$update public.sites set address='Restored service address' where id='12000000-0000-4000-8000-000000000011'$$,'Administrative writes resume after gate opens');
