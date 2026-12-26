@@ -80,7 +80,7 @@ select throws_ok($$delete from public.site_memberships where false$$,'PT503',nul
 reset role;
 -- Explicitly include the new dependent table so PostgreSQL reaches the gate,
 -- rather than rejecting the command at its foreign-key precheck.
-select throws_ok($truncate public.buildings, public.contract_buildings$,'PT503',null,'Gate also blocks building and contract-link truncate');
+select throws_ok('truncate public.buildings, public.contract_buildings','PT503',null,'Gate also blocks building and contract-link truncate');
 update private.maintenance_state set enabled=false where singleton;
 set local role service_role;
 select lives_ok($$update public.sites set address='Restored service address' where id='12000000-0000-4000-8000-000000000011'$$,'Administrative writes resume after gate opens');
