@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { redirect } from "next/navigation";
 import { DashboardShell } from "@/components/portal/DashboardShell";
 import { createClient } from "@/lib/supabase/server";
 
@@ -11,16 +12,22 @@ export default async function DashboardLayout({
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const membership = user
-    ? await supabase
-        .from("service_staff")
-        .select("user_id")
-        .eq("user_id", user.id)
-        .eq("is_active", true)
-        .maybeSingle()
-    : null;
+  if (!user) redirect("/login");
+  const { data: status, error } = await supabase.rpc("staff_mfa_status");
+  if (
+    error ||
+    !status ||
+    !["not_staff", "optional", "verified", "required"].includes(status)
+  ) {
+    return (
+      <main className="p-6" role="alert">
+        Account verification is temporarily unavailable. Please reload.
+      </main>
+    );
+  }
+  if (status === "required") redirect("/mfa");
   return (
-    <DashboardShell isStaff={Boolean(membership?.data)}>
+    <DashboardShell isStaff={status === "optional" || status === "verified"}>
       {children}
     </DashboardShell>
   );

@@ -263,6 +263,12 @@ export function DashboardShell({
               <PortalIcon name="settings" />
               <span>Settings</span>
             </Link>
+            {isStaff &&
+              navItem({
+                label: "Two-factor authentication",
+                icon: "shield",
+                href: "/mfa",
+              })}
           </nav>
 
           <div className="mt-6 border-t border-slate-100 px-2 pt-5">
