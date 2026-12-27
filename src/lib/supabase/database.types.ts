@@ -509,6 +509,14 @@ export type Database = {
         Args: { p_version_id: string };
         Returns: { filename: string; pdf_base64: string; sha256: string }[];
       };
+      context_assignees: {
+        Args: { p_request_id: string };
+        Returns: {
+          user_id: string;
+          display_name: string;
+          is_active: boolean;
+        }[];
+      };
       create_building_defect: {
         Args: {
           p_description: string;

@@ -41,7 +41,20 @@ export default async function RequestPage({
   if (request.error || staff.error)
     throw new Error("The request could not be loaded. Please try again.");
   if (!request.data) notFound();
-  const members = staff.data ?? [];
+  const isStaff = (staff.data ?? []).some(
+    (member) => member.user_id === user.id && member.is_active,
+  );
+  const scopedStaff =
+    request.data.contract_id && isStaff
+      ? await supabase.rpc("context_assignees", {
+          p_request_id: request.data.id,
+        })
+      : null;
+  if (scopedStaff?.error)
+    throw new Error(
+      "Eligible engineers could not be loaded. Please try again.",
+    );
+  const members = scopedStaff?.data ?? staff.data ?? [];
   const contract =
     request.data.site_id && request.data.contract_id
       ? await getWorkspaceContract(
@@ -49,9 +62,6 @@ export default async function RequestPage({
           request.data.contract_id,
         )
       : null;
-  const isStaff = members.some(
-    (member) => member.user_id === user.id && member.is_active,
-  );
   const photos =
     request.data.contract_id && isStaff
       ? await supabase.rpc("list_defect_photos", {

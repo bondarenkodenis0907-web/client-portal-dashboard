@@ -145,11 +145,15 @@ export function RequestProcessingForm({
           .eq("id", snapshot.id)
           .maybeSingle()
           .retry(false),
-        supabase
-          .from("service_staff")
-          .select("user_id, display_name, is_active")
-          .order("display_name")
-          .retry(false),
+        snapshot.contract_id
+          ? supabase
+              .rpc("context_assignees", { p_request_id: snapshot.id })
+              .retry(false)
+          : supabase
+              .from("service_staff")
+              .select("user_id, display_name, is_active")
+              .order("display_name")
+              .retry(false),
         getRequestHistoryPage(supabase, snapshot.id),
       ]);
       if (latest.error || members.error) throw Error("Read failed");

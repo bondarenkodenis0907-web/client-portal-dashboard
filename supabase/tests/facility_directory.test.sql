@@ -71,7 +71,13 @@ select throws_ok($$insert into public.site_memberships(site_id,user_id) values (
 select throws_ok($$insert into public.sites(name) values ('  ')$$,'23514',null,'Blank site name rejected');
 select throws_ok($$insert into public.buildings(site_id,name) values ('12000000-0000-4000-8000-000000000011','  ')$$,'23514',null,'Blank building name rejected');
 select throws_ok($$insert into public.sites(name,address) values ('Name',repeat('x',301))$$,'23514',null,'Oversized address rejected');
-select throws_ok($$delete from public.sites where id='12000000-0000-4000-8000-000000000011'$$,'23503',null,'Deleting parent cannot cascade buildings or admission');
+-- PostgreSQL versions use either foreign_key_violation or restrict_violation
+-- for the same RESTRICT action; both must reject deletion without cascading.
+select lives_ok($$do $test$ begin
+  delete from public.sites where id='12000000-0000-4000-8000-000000000011';
+  raise exception 'Parent deletion was not blocked';
+exception when sqlstate '23503' or sqlstate '23001' then null;
+end $test$; $$,'Deleting parent cannot cascade buildings or admission');
 update private.maintenance_state set enabled=true where singleton;
 set local role service_role;
 select throws_ok($$update public.sites set name=name where false$$,'PT503',null,'Gate blocks privileged site update');
@@ -80,7 +86,7 @@ select throws_ok($$delete from public.site_memberships where false$$,'PT503',nul
 reset role;
 -- Explicitly include the new dependent table so PostgreSQL reaches the gate,
 -- rather than rejecting the command at its foreign-key precheck.
-select throws_ok('truncate public.buildings, public.contract_buildings, public.service_requests, public.request_events, private.defect_photos','PT503',null,'Gate also blocks building and contract-link truncate');
+select throws_ok('truncate public.buildings, public.contract_buildings, public.service_requests, public.request_events, private.defect_photos, private.staff_context_grants','PT503',null,'Gate also blocks building and contract-link truncate');
 update private.maintenance_state set enabled=false where singleton;
 set local role service_role;
 select lives_ok($$update public.sites set address='Restored service address' where id='12000000-0000-4000-8000-000000000011'$$,'Administrative writes resume after gate opens');
