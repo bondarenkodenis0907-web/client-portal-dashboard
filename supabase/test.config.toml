@@ -43,6 +43,7 @@ enabled = false
 
 [auth]
 enabled = true
+enable_signup = false
 site_url = "http://127.0.0.1:3010"
 additional_redirect_urls = ["http://127.0.0.1:3010/**"]
 

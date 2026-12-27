@@ -195,6 +195,13 @@ export default function ServiceRequestsPage() {
         .select(listColumns)
         .single();
       if (error) {
+        if (error.code === "42501") {
+          setNotice({
+            kind: "error",
+            text: "You are not authorised to submit new requests. Contact your portal administrator. Your details remain in the form.",
+          });
+          return;
+        }
         if (error.code === "PT409") {
           const { data: previous } = await supabase
             .from("service_requests")

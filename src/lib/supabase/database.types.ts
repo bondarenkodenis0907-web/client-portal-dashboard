@@ -249,6 +249,7 @@ export type Database = {
           full_name: string | null;
           id: string;
           job_title: string | null;
+          request_submission_admitted: boolean;
           updated_at: string;
         };
         ComputedFields: never;
@@ -258,6 +259,7 @@ export type Database = {
           full_name?: string | null;
           id: string;
           job_title?: string | null;
+          request_submission_admitted?: boolean;
           updated_at?: string;
         };
         Update: {
@@ -266,6 +268,7 @@ export type Database = {
           full_name?: string | null;
           id?: string;
           job_title?: string | null;
+          request_submission_admitted?: boolean;
           updated_at?: string;
         };
         Relationships: [];

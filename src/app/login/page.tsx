@@ -6,8 +6,6 @@ import { useRouter } from "next/navigation";
 
 import { createClient } from "@/lib/supabase/client";
 
-type AuthMode = "sign-in" | "sign-up";
-
 const inputClass =
   "w-full rounded-lg border border-slate-200 bg-white px-3.5 py-3 " +
   "text-sm text-slate-900 outline-none transition-colors " +
@@ -18,17 +16,14 @@ export default function LoginPage() {
   const router = useRouter();
   const [supabase] = useState(createClient);
 
-  const [mode, setMode] = useState<AuthMode>("sign-in");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
 
   const pending = useRef(false);
-  const signingUp = mode === "sign-up";
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -38,7 +33,6 @@ export default function LoginPage() {
     pending.current = true;
     setLoading(true);
     setError("");
-    setNotice("");
 
     try {
       const credentials = {
@@ -46,9 +40,8 @@ export default function LoginPage() {
         password,
       };
 
-      const { data, error: authError } = signingUp
-        ? await supabase.auth.signUp(credentials)
-        : await supabase.auth.signInWithPassword(credentials);
+      const { data, error: authError } =
+        await supabase.auth.signInWithPassword(credentials);
 
       if (authError) {
         setError(authError.message);
@@ -61,32 +54,13 @@ export default function LoginPage() {
         return;
       }
 
-      if (signingUp) {
-        setNotice(
-          "Check your email for a confirmation link. " +
-            "After confirming your address, return here to sign in.",
-        );
-
-        setPassword("");
-        setShowPassword(false);
-        setMode("sign-in");
-      } else {
-        setError("Sign-in did not complete. Please try again.");
-      }
+      setError("Sign-in did not complete. Please try again.");
     } catch {
       setError("Unable to connect. Check your connection and try again.");
     } finally {
       pending.current = false;
       setLoading(false);
     }
-  }
-
-  function switchMode() {
-    setMode(signingUp ? "sign-in" : "sign-up");
-    setPassword("");
-    setShowPassword(false);
-    setError("");
-    setNotice("");
   }
 
   return (
@@ -157,13 +131,11 @@ export default function LoginPage() {
                   id="auth-title"
                   className="text-[29px] font-semibold tracking-tight text-slate-900"
                 >
-                  {signingUp ? "Create your account" : "Sign in"}
+                  Sign in
                 </h2>
 
                 <p className="mt-2 text-sm leading-6 text-slate-600">
-                  {signingUp
-                    ? "Create an account to submit and track service requests."
-                    : "Sign in to manage your service requests."}
+                  Sign in to manage your service requests.
                 </p>
               </div>
 
@@ -173,14 +145,12 @@ export default function LoginPage() {
                 aria-busy={loading}
                 className="space-y-5"
               >
-                {!signingUp && (
-                  <Link
-                    href="/forgot-password"
-                    className="inline-block text-sm font-semibold text-blue-700 hover:underline"
-                  >
-                    Forgot password?
-                  </Link>
-                )}
+                <Link
+                  href="/forgot-password"
+                  className="inline-block text-sm font-semibold text-blue-700 hover:underline"
+                >
+                  Forgot password?
+                </Link>
                 <fieldset disabled={loading} className="space-y-5">
                   <div>
                     <label
@@ -218,9 +188,7 @@ export default function LoginPage() {
                         id="auth-password"
                         name="password"
                         type={showPassword ? "text" : "password"}
-                        autoComplete={
-                          signingUp ? "new-password" : "current-password"
-                        }
+                        autoComplete="current-password"
                         required
                         value={password}
                         onChange={(event) => setPassword(event.target.value)}
@@ -246,13 +214,7 @@ export default function LoginPage() {
                     type="submit"
                     className="flex w-full items-center justify-center rounded-lg bg-[#315fd4] px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-wait disabled:opacity-60"
                   >
-                    {loading
-                      ? signingUp
-                        ? "Creating account..."
-                        : "Signing in..."
-                      : signingUp
-                        ? "Create account"
-                        : "Sign in"}
+                    {loading ? "Signing in..." : "Sign in"}
                   </button>
                 </fieldset>
 
@@ -264,31 +226,11 @@ export default function LoginPage() {
                     {error}
                   </p>
                 )}
-
-                {notice && (
-                  <p
-                    role="status"
-                    className="rounded-lg border border-blue-100 bg-blue-50 px-4 py-3 text-sm leading-6 text-blue-800"
-                  >
-                    {notice}
-                  </p>
-                )}
               </form>
 
               <div className="mt-8 border-t border-slate-200 pt-6">
                 <p className="text-center text-sm text-slate-600">
-                  {signingUp
-                    ? "Already have an account?"
-                    : "New to Client Portal?"}
-
-                  <button
-                    type="button"
-                    onClick={switchMode}
-                    disabled={loading}
-                    className="ml-2 font-semibold text-blue-700 hover:text-blue-800 disabled:opacity-50"
-                  >
-                    {signingUp ? "Sign in" : "Create an account"}
-                  </button>
+                  Need access? Contact your portal administrator.{" "}
                 </p>
               </div>
             </div>

@@ -120,6 +120,23 @@ test("maintenance is allowed only with a validated disabled singleton; unexpecte
   );
 });
 
+test("admission switch is accepted only as an empty disabled singleton", () => {
+  const catalog = {
+    schemas: ["private"],
+    relations: [row("private", "request_admission_state")],
+  };
+  assert.deepEqual(attempt(catalog, false), {
+    refused: false,
+    replacements: 1,
+    reads: 1,
+  });
+  assert.deepEqual(attempt(catalog, true), {
+    refused: true,
+    replacements: 0,
+    reads: 1,
+  });
+});
+
 test("restored SQL count follows the archived test suite and rejects missing or ambiguous plans", () => {
   const files = Object.fromEntries(
     readdirSync(new URL("../supabase/tests/", import.meta.url))
@@ -131,11 +148,11 @@ test("restored SQL count follows the archived test suite and rejects missing or 
         ).toString("base64"),
       ]),
   );
-  assert.equal(restoredSqlTestCount(files), 467);
-  assert.equal(restoredSqlTestPaths(files).length, 13);
+  assert.equal(restoredSqlTestCount(files), 488);
+  assert.equal(restoredSqlTestPaths(files).length, 14);
   delete files["supabase/tests/maintenance.test.sql"];
-  assert.equal(restoredSqlTestCount(files), 437);
-  assert.equal(restoredSqlTestPaths(files).length, 12);
+  assert.equal(restoredSqlTestCount(files), 458);
+  assert.equal(restoredSqlTestPaths(files).length, 13);
   assert(
     !restoredSqlTestPaths(files).includes(
       "supabase/tests/maintenance.test.sql",

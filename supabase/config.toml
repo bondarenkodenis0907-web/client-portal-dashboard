@@ -19,3 +19,6 @@ vector_port = 55328
 
 [db.pooler]
 port = 55329
+
+[auth]
+enable_signup = false

@@ -46,6 +46,7 @@ const authTables = [
 ];
 const relations = new Map([
   ["private.maintenance_state", { kind: "r", extension: null }],
+  ["private.request_admission_state", { kind: "r", extension: null }],
   ["private.contract_files", { kind: "r", extension: null }],
   ["private.defect_photos", { kind: "r", extension: null }],
   ...authTables.map((name) => [`auth.${name}`, { kind: "r", extension: null }]),
@@ -127,11 +128,12 @@ export function assertEmptyRestoreEnvironment(query) {
   if (tables.length) {
     const checks = tables
       .map((r) =>
-        r.schema === "private" && r.name === "maintenance_state"
-          ? `((select count(*) from private.maintenance_state) <> 1
-            or exists(select 1 from private.maintenance_state where singleton is distinct from true or enabled is distinct from false)
-            or (select count(*) from pg_attribute where attrelid='private.maintenance_state'::regclass and attnum>0 and not attisdropped) <> 2
-            or exists(select 1 from pg_attribute where attrelid='private.maintenance_state'::regclass and attnum>0 and not attisdropped
+        r.schema === "private" &&
+        ["maintenance_state", "request_admission_state"].includes(r.name)
+          ? `((select count(*) from private."${r.name}") <> 1
+            or exists(select 1 from private."${r.name}" where singleton is distinct from true or enabled is distinct from false)
+            or (select count(*) from pg_attribute where attrelid='private.${r.name}'::regclass and attnum>0 and not attisdropped) <> 2
+            or exists(select 1 from pg_attribute where attrelid='private.${r.name}'::regclass and attnum>0 and not attisdropped
               and (attname not in ('singleton','enabled') or atttypid <> 'boolean'::regtype)))`
           : r.schema === "auth" && r.name === "flow_state"
             ? // Auth leaves recovery PKCE artifacts after the synthetic user is
