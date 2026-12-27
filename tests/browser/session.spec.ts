@@ -63,8 +63,20 @@ test("Proxy redirects guests, refreshes cookies, signs out and clears rejected s
     if (created.error || !created.data.user)
       throw new Error("Could not create local session fixture.");
     userId = created.data.user.id;
+    // Public signup is disabled at the local Auth API, not only in the UI.
+    const rejectedSignup = await publicClient.auth.signUp({
+      email: `not-invited-${randomUUID()}@example.test`,
+      password: randomUUID(),
+    });
+    expect(rejectedSignup.error?.code).toBe("signup_disabled");
     await page.goto("/dashboard/requests");
     await expect(page).toHaveURL(/\/login$/);
+    await expect(
+      page.getByText("Need access? Contact your portal administrator."),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Create an account" }),
+    ).toHaveCount(0);
     await page.getByLabel("Email address").fill(email);
     await page.getByLabel("Password", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();

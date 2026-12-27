@@ -5,6 +5,9 @@ insert into auth.users(id,email) values
  ('15000000-0000-4000-8000-000000000001','defect-manager@example.test'),
  ('15000000-0000-4000-8000-000000000002','defect-engineer@example.test'),
  ('15000000-0000-4000-8000-000000000003','defect-client@example.test');
+update private.request_admission_state set enabled=true where singleton;
+update public.profiles set request_submission_admitted=true
+where id='15000000-0000-4000-8000-000000000003';
 insert into public.service_staff(user_id,display_name) values
  ('15000000-0000-4000-8000-000000000001','Workspace manager'),
  ('15000000-0000-4000-8000-000000000002','Workspace engineer');
