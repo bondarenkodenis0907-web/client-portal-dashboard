@@ -180,6 +180,47 @@ test(
               page.getByRole("heading", { name: "Sites", exact: true }),
             ).toBeVisible();
           }
+          if (path === "/dashboard/staff") {
+            // An unavailable MFA status must fail closed, but allow retry
+            // without dropping the still-valid authenticated session.
+            writeFileSync(marker, "mfa:503");
+            await page.reload();
+            await expect(page).toHaveURL(origin + path);
+            await expect(
+              page.getByRole("heading", { name: "Unable to load this page" }),
+            ).toBeVisible();
+            await expect(
+              page.getByRole("heading", { name: heading, exact: true }),
+            ).toHaveCount(0);
+            rmSync(marker);
+            await page.getByRole("button", { name: "Try again" }).click();
+            await expect(
+              page.getByRole("heading", { name: heading, exact: true }),
+            ).toBeVisible();
+
+            for (const fault of ["503", "mfa:503"]) {
+              writeFileSync(marker, fault);
+              await page.goto(origin + "/mfa");
+              await expect(page).toHaveURL(origin + "/mfa");
+              await expect(
+                page.getByRole("heading", { name: "Unable to load this page" }),
+              ).toBeVisible();
+              await expect(
+                page.getByRole("button", { name: "Set up authenticator" }),
+              ).toHaveCount(0);
+              rmSync(marker);
+              await page.getByRole("button", { name: "Try again" }).click();
+              await expect(
+                page.getByRole("heading", {
+                  name: "Two-factor authentication",
+                }),
+              ).toBeVisible();
+              await expect(
+                page.getByRole("button", { name: "Set up authenticator" }),
+              ).toBeVisible();
+            }
+            await page.goto(origin + path);
+          }
           for (const code of [401, 403]) {
             writeFileSync(marker, String(code));
             const rejected = await context.request.get(origin + path, {

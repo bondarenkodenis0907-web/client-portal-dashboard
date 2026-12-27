@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
+import { RetryablePageError } from "@/components/portal/RetryablePageError";
+import { isTransientAuthError } from "@/lib/auth-errors";
 import { DashboardShell } from "@/components/portal/DashboardShell";
 import { createClient } from "@/lib/supabase/server";
 
@@ -11,8 +13,15 @@ export default async function DashboardLayout({
   const supabase = await createClient();
   const {
     data: { user },
+    error: authError,
   } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  if (isTransientAuthError(authError))
+    return (
+      <main className="p-6">
+        <RetryablePageError />
+      </main>
+    );
+  if (authError || !user) redirect("/login");
   const { data: status, error } = await supabase.rpc("staff_mfa_status");
   if (
     error ||
@@ -20,8 +29,8 @@ export default async function DashboardLayout({
     !["not_staff", "optional", "verified", "required"].includes(status)
   ) {
     return (
-      <main className="p-6" role="alert">
-        Account verification is temporarily unavailable. Please reload.
+      <main className="p-6">
+        <RetryablePageError />
       </main>
     );
   }
