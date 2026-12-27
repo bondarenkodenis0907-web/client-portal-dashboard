@@ -22,3 +22,7 @@ port = 55329
 
 [auth]
 enable_signup = false
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true

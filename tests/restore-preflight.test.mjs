@@ -127,6 +127,7 @@ test("admission switch is accepted only as an empty disabled singleton", () => {
     relations: [
       row("private", "request_admission_state"),
       row("private", "staff_scope_state"),
+      row("private", "staff_mfa_state"),
     ],
   };
   assert.deepEqual(attempt(catalog, false), {
@@ -152,11 +153,11 @@ test("restored SQL count follows the archived test suite and rejects missing or 
         ).toString("base64"),
       ]),
   );
-  assert.equal(restoredSqlTestCount(files), 541);
-  assert.equal(restoredSqlTestPaths(files).length, 15);
+  assert.equal(restoredSqlTestCount(files), 587);
+  assert.equal(restoredSqlTestPaths(files).length, 16);
   delete files["supabase/tests/maintenance.test.sql"];
-  assert.equal(restoredSqlTestCount(files), 511);
-  assert.equal(restoredSqlTestPaths(files).length, 14);
+  assert.equal(restoredSqlTestCount(files), 557);
+  assert.equal(restoredSqlTestPaths(files).length, 15);
   assert(
     !restoredSqlTestPaths(files).includes(
       "supabase/tests/maintenance.test.sql",

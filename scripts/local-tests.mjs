@@ -196,10 +196,11 @@ function verify(recordSnapshot = false) {
     'processing_rpc', exists(select 1 from pg_proc where oid=to_regprocedure('public.process_service_request(uuid,integer,uuid,text,text)') and not prosecdef and proconfig @> array['search_path=""']),
     'version_guard', exists(select 1 from pg_trigger where tgrelid='public.service_requests'::regclass and tgname='check_request_version' and tgenabled='O'),
     'version_input', exists(select 1 from pg_constraint where conrelid='public.service_requests'::regclass and conname='service_requests_expected_version_transient'),
-    'maintenance_triggers', (select count(*) from pg_trigger where tgname='maintenance_write_gate' and tgenabled='O' and tgrelid in ('public.profiles'::regclass,'public.service_requests'::regclass,'public.request_events'::regclass,'public.service_staff'::regclass,'auth.users'::regclass,'public.sites'::regclass,'public.buildings'::regclass,'public.site_memberships'::regclass,'public.facility_managers'::regclass,'public.contracts'::regclass,'public.contract_versions'::regclass,'public.contract_events'::regclass,'private.contract_files'::regclass,'public.contract_buildings'::regclass,'private.defect_photos'::regclass,'private.request_admission_state'::regclass,'private.staff_scope_state'::regclass,'private.staff_context_grants'::regclass)),
+    'maintenance_triggers', (select count(*) from pg_trigger where tgname='maintenance_write_gate' and tgenabled='O' and tgrelid in ('public.profiles'::regclass,'public.service_requests'::regclass,'public.request_events'::regclass,'public.service_staff'::regclass,'auth.users'::regclass,'public.sites'::regclass,'public.buildings'::regclass,'public.site_memberships'::regclass,'public.facility_managers'::regclass,'public.contracts'::regclass,'public.contract_versions'::regclass,'public.contract_events'::regclass,'private.contract_files'::regclass,'public.contract_buildings'::regclass,'private.defect_photos'::regclass,'private.request_admission_state'::regclass,'private.staff_scope_state'::regclass,'private.staff_context_grants'::regclass,'private.staff_mfa_state'::regclass)),
     'private_files_rls', (select relrowsecurity from pg_class where oid='private.contract_files'::regclass),
     'private_photos_rls', (select relrowsecurity from pg_class where oid='private.defect_photos'::regclass),
     'admission_state_rls', (select relrowsecurity from pg_class where oid='private.request_admission_state'::regclass),
+    'staff_mfa_rls', (select relrowsecurity from pg_class where oid='private.staff_mfa_state'::regclass),
     'staff_scope_rls', (select count(*)=2 from pg_class where oid in ('private.staff_scope_state'::regclass,'private.staff_context_grants'::regclass) and relrowsecurity),
     'admission_policy', exists(select 1 from pg_policy where polrelid='public.service_requests'::regclass and polname='Legacy submissions require administrative admission' and not polpermissive),
     'maintenance_off', (select not enabled from private.maintenance_state where singleton)
@@ -229,9 +230,10 @@ function verify(recordSnapshot = false) {
     !schema.defect_fk ||
     !schema.version_guard ||
     !schema.version_input ||
-    schema.maintenance_triggers !== 18 ||
+    schema.maintenance_triggers !== 19 ||
     !schema.admission_state_rls ||
     !schema.staff_scope_rls ||
+    !schema.staff_mfa_rls ||
     !schema.admission_policy ||
     !schema.private_files_rls ||
     !schema.private_photos_rls ||

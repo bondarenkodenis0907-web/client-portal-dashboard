@@ -418,6 +418,7 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      staff_mfa_status: { Args: Record<string, never>; Returns: string };
       workspace_access: { Args: Record<string, never>; Returns: boolean };
       workspace_contracts: {
         Args: { p_site_id: string };

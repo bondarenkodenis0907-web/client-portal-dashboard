@@ -18,12 +18,16 @@ globalThis.fetch = async (input, init) => {
   const marker = process.env.TEST_AUTH_FAULT_FILE;
   if (url.origin === "http://127.0.0.1:56321" && marker && existsSync(marker)) {
     const value = readFileSync(marker, "utf8");
-    if (value === "sites:503") {
-      if (url.pathname !== "/rest/v1/sites") return original(input, init);
+    if (value === "sites:503" || value === "mfa:503") {
+      const expectedPath =
+        value === "sites:503"
+          ? "/rest/v1/sites"
+          : "/rest/v1/rpc/staff_mfa_status";
+      if (url.pathname !== expectedPath) return original(input, init);
       return new Response(
         JSON.stringify({
           code: "SYNTHETIC_FAILURE",
-          message: "Synthetic directory failure",
+          message: "Synthetic data API failure",
         }),
         {
           status: 503,
