@@ -479,6 +479,29 @@ export type Database = {
         };
         Returns: Json;
       };
+      save_defect_photo: {
+        Args: {
+          p_request_id: string;
+          p_phase: string;
+          p_slot: number;
+          p_jpeg_base64: string;
+        };
+        Returns: boolean;
+      };
+      list_defect_photos: {
+        Args: { p_request_id: string };
+        Returns: {
+          phase: string;
+          slot: number;
+          uploader_id: string;
+          uploaded_at: string;
+          sha256: string;
+        }[];
+      };
+      download_defect_photo: {
+        Args: { p_request_id: string; p_phase: string; p_slot: number };
+        Returns: { jpeg_base64: string; sha256: string }[];
+      };
       download_contract_file: {
         Args: { p_version_id: string };
         Returns: { filename: string; pdf_base64: string; sha256: string }[];

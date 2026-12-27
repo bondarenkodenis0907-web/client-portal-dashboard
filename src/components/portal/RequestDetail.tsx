@@ -1,5 +1,7 @@
 "use client";
 
+import { DefectPhotos } from "./DefectPhotos";
+import type { DefectPhoto } from "@/lib/defect-photo";
 import { RequestProcessingForm } from "./RequestProcessingForm";
 import { useState } from "react";
 import Link from "next/link";
@@ -18,12 +20,14 @@ export function RequestDetail({
   staff: serverStaff,
   isStaff,
   contractLabel,
+  photos,
 }: {
   request: ServiceRequest;
   history: RequestHistoryPage;
   staff: StaffMember[];
   isStaff: boolean;
   contractLabel: string | null;
+  photos: DefectPhoto[];
 }) {
   const [local, setLocal] = useState<{
     request: ServiceRequest;
@@ -118,6 +122,13 @@ export function RequestDetail({
                 </p>
               )}
             </section>
+          )}
+          {isStaff && request.contract_id && (
+            <DefectPhotos
+              requestId={request.id}
+              photos={photos}
+              staff={staff}
+            />
           )}
           <RequestHistory
             key={`${request.id}:${history.events[0]?.id}:${history.events.at(-1)?.id}`}

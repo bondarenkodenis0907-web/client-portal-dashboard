@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import sharp from "sharp";
 import { createClient } from "@supabase/supabase-js";
 import { randomUUID, createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -51,6 +52,7 @@ async function fixture() {
         ],
         {
           input: `begin;
+    delete from private.defect_photos where request_id in(select id from public.service_requests where site_id='${id}');
     delete from public.service_requests where site_id='${id}';
     delete from public.contract_buildings where site_id='${id}';
     delete from public.contract_events where contract_id in(select id from public.contracts where site_id='${id}');
@@ -540,6 +542,7 @@ test("contract buildings stay scoped to the contract and internal staff on mobil
   page,
   browser,
 }) => {
+  test.setTimeout(90_000);
   const f = await fixture();
   const mobile = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -697,6 +700,85 @@ test("contract buildings stay scoped to the contract and internal staff on mobil
           .eq("request_id", defect.id)
       ).data,
     ).toHaveLength(1);
+    const photoRoot = `/api/defects/${defect.id}/photos`;
+    const beforeUrl = photoRoot + "/before/1";
+    const afterUrl = photoRoot + "/after/1";
+    const evidence = await Promise.all(
+      ["red", "blue"].map((background) =>
+        sharp({ create: { width: 24, height: 24, channels: 3, background } })
+          .jpeg()
+          .toBuffer(),
+      ),
+    );
+    await other.getByLabel("Before photo 1", { exact: true }).setInputFiles({
+      name: "before.jpg",
+      mimeType: "image/jpeg",
+      buffer: evidence[0],
+    });
+    await other.route(
+      "**" + beforeUrl,
+      async (route) => {
+        expect(route.request().method()).toBe("POST");
+        const response = await route.fetch();
+        expect(response.status()).toBe(200);
+        await route.abort("failed");
+      },
+      { times: 1 },
+    );
+    await other
+      .getByRole("button", { name: "Upload before photo 1", exact: true })
+      .click();
+    await expect(
+      other.getByRole("region", { name: "Defect photos" }).getByRole("alert"),
+    ).toContainText("Save not confirmed");
+    await other
+      .getByRole("button", { name: "Upload before photo 1", exact: true })
+      .click();
+    await expect(other.getByAltText("Before photo 1")).toBeVisible();
+    await other.getByAltText("Before photo 1").scrollIntoViewIfNeeded();
+    await expect
+      .poll(() =>
+        other
+          .getByAltText("Before photo 1")
+          .evaluate((image: HTMLImageElement) => image.naturalWidth),
+      )
+      .toBeGreaterThan(0);
+    const meta = await f.clients[3].rpc("list_defect_photos", {
+      p_request_id: defect.id,
+    });
+    expect(meta.error).toBeNull();
+    expect(meta.data).toHaveLength(1);
+    const before = await other.request.get(beforeUrl);
+    expect(before.status()).toBe(200);
+    expect(before.headers()["cache-control"]).toContain("no-store");
+    expect(before.headers()["content-type"]).toBe("image/jpeg");
+    expect(
+      createHash("sha256")
+        .update(await before.body())
+        .digest("hex"),
+    ).toBe(meta.data![0].sha256);
+    expect(
+      (
+        await other.request.post(beforeUrl, {
+          headers: {
+            Origin: "https://other.example.test",
+            "Content-Type": "image/jpeg",
+          },
+          data: evidence[1],
+        })
+      ).status(),
+    ).toBe(403);
+    expect(
+      (
+        await other.request.post(beforeUrl, {
+          headers: {
+            Origin: new URL(other.url()).origin,
+            "Content-Type": "image/jpeg",
+          },
+          data: evidence[1],
+        })
+      ).status(),
+    ).toBe(409);
     await page.goto("/dashboard/staff");
     await expect(
       page.getByRole("row").filter({ hasText: fault }),
@@ -713,6 +795,29 @@ test("contract buildings stay scoped to the contract and internal staff on mobil
       other.getByRole("heading", { name: "Work completed" }),
     ).toBeVisible();
     await expect(other.getByText(fault, { exact: true })).toBeVisible();
+    await other.getByLabel("After photo 1", { exact: true }).setInputFiles({
+      name: "after.jpg",
+      mimeType: "image/jpeg",
+      buffer: evidence[1],
+    });
+    await other
+      .getByRole("button", { name: "Upload after photo 1", exact: true })
+      .click();
+    await expect(other.getByAltText("After photo 1")).toBeVisible();
+    await other.reload();
+    await expect(other.getByAltText("Before photo 1")).toBeVisible();
+    await expect(other.getByAltText("After photo 1")).toBeVisible();
+    const after = await other.request.get(afterUrl);
+    expect(after.status()).toBe(200);
+    const pixels = await sharp(await after.body())
+      .raw()
+      .toBuffer();
+    expect(pixels[2]).toBeGreaterThan(200);
+    expect(
+      await other.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
     await other.getByRole("link", { name: /Contract building/ }).click();
     await expect(other).toHaveURL(buildingPath);
     await expect(
@@ -773,8 +878,26 @@ test("contract buildings stay scoped to the contract and internal staff on mobil
           .eq("request_id", defect.id)
       ).data,
     ).toEqual([]);
+    expect((await other.request.get(beforeUrl)).status()).toBe(404);
+    expect(
+      (
+        await f.clients[3].rpc("download_defect_photo", {
+          p_request_id: defect.id,
+          p_phase: "before",
+          p_slot: 1,
+        })
+      ).data,
+    ).toEqual([]);
     await other.context().clearCookies();
     await f.login(other, 1);
+    expect((await other.request.get(afterUrl)).status()).toBe(404);
+    expect(
+      (
+        await f.clients[1].rpc("list_defect_photos", {
+          p_request_id: defect.id,
+        })
+      ).data,
+    ).toEqual([]);
     expect(
       (
         await f.clients[1]
