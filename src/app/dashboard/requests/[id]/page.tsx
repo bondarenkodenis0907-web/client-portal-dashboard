@@ -49,6 +49,17 @@ export default async function RequestPage({
           request.data.contract_id,
         )
       : null;
+  const isStaff = members.some(
+    (member) => member.user_id === user.id && member.is_active,
+  );
+  const photos =
+    request.data.contract_id && isStaff
+      ? await supabase.rpc("list_defect_photos", {
+          p_request_id: request.data.id,
+        })
+      : null;
+  if (photos?.error)
+    throw new Error("Defect photos could not be loaded. Please try again.");
   return (
     <RequestDetail
       key={request.data.id}
@@ -58,9 +69,8 @@ export default async function RequestPage({
       }
       history={events}
       staff={members}
-      isStaff={members.some(
-        (member) => member.user_id === user.id && member.is_active,
-      )}
+      isStaff={isStaff}
+      photos={photos?.data ?? []}
     />
   );
 }

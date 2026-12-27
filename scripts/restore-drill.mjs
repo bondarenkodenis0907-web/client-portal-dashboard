@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import sharp from "sharp";
 import { randomUUID, createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync, lstatSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -274,6 +275,33 @@ async function seed(status, fixture) {
     .single();
   assert.equal(defect.error, null);
   fixture.buildingDefect = { id: defect.data.id, args: defectArgs };
+  fixture.defectPhotos = [];
+  for (const [phase, background] of [
+    ["before", "red"],
+    ["after", "blue"],
+  ]) {
+    const bytes = await sharp({
+      create: { width: 24, height: 24, channels: 3, background },
+    })
+      .jpeg({ quality: 80, progressive: false })
+      .toBuffer();
+    const photoArgs = {
+      p_request_id: defect.data.id,
+      p_phase: phase,
+      p_slot: 1,
+    };
+    const savedPhoto = await clients[2].rpc("save_defect_photo", {
+      ...photoArgs,
+      p_jpeg_base64: bytes.toString("base64"),
+    });
+    assert.equal(savedPhoto.error, null);
+    assert.equal(savedPhoto.data, true);
+    fixture.defectPhotos.push({
+      args: photoArgs,
+      base64: bytes.toString("base64"),
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+    });
+  }
   const inactive = await admin
     .from("service_staff")
     .update({ is_active: false })
@@ -307,7 +335,7 @@ export async function cleanup(status, fixture) {
     if (!/^[0-9a-f-]{36}$/.test(id)) throw Error("Invalid fixture contract");
     sql(
       container,
-      `begin; ${fixture.buildingDefect ? `delete from public.service_requests where contract_id='${id}'::uuid;` : ""} ${fixture.contractBuildingLinks ? `delete from public.contract_buildings where contract_id='${id}'::uuid;` : ""}
+      `begin; ${fixture.defectPhotos ? `delete from private.defect_photos where request_id in(select id from public.service_requests where contract_id='${id}'::uuid);` : ""} ${fixture.buildingDefect ? `delete from public.service_requests where contract_id='${id}'::uuid;` : ""} ${fixture.contractBuildingLinks ? `delete from public.contract_buildings where contract_id='${id}'::uuid;` : ""}
       delete from public.contract_events where contract_id='${id}'::uuid;
       delete from private.contract_files where version_id in(select id from public.contract_versions where contract_id='${id}'::uuid);
       delete from public.contract_versions where contract_id='${id}'::uuid;
@@ -481,6 +509,39 @@ export async function probes(status, fixture, sourceToken, sourceRefresh) {
       .eq("request_id", id);
     assert.equal(events.error, null);
     assert.equal(events.data.length, 1);
+  }
+  if (fixture.defectPhotos) {
+    for (const photo of fixture.defectPhotos) {
+      for (let i = 0; i < clients.length; i++) {
+        const recovered = await clients[i].rpc(
+          "download_defect_photo",
+          photo.args,
+        );
+        assert.equal(recovered.error, null);
+        if (i === 2) {
+          assert.equal(recovered.data.length, 1);
+          const bytes = Buffer.from(recovered.data[0].jpeg_base64, "base64");
+          assert.deepEqual(bytes, Buffer.from(photo.base64, "base64"));
+          assert.equal(recovered.data[0].sha256, photo.sha256);
+          assert.equal(
+            createHash("sha256").update(bytes).digest("hex"),
+            photo.sha256,
+          );
+          // Test actual decoded pixels from the independent restored archive.
+          const image = await sharp(bytes)
+            .raw()
+            .toBuffer({ resolveWithObject: true });
+          assert.equal(image.info.width, 24);
+          assert.equal(image.info.height, 24);
+          assert(image.data[photo.args.p_phase === "before" ? 0 : 2] > 200);
+        } else assert.deepEqual(recovered.data, []);
+      }
+    }
+    const meta = await clients[2].rpc("list_defect_photos", {
+      p_request_id: fixture.buildingDefect.id,
+    });
+    assert.equal(meta.error, null);
+    assert.equal(meta.data.length, 2);
   }
   const expected = [2, 1, fixture.buildingDefect ? 4 : 3, 0];
   for (let index = 0; index < 4; index++) {

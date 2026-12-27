@@ -63,6 +63,7 @@ test("provider, SSO, MFA, hook, Vault and application rows refuse before replace
     row("public", "contract_events"),
     row("public", "contract_buildings"),
     row("private", "contract_files"),
+    row("private", "defect_photos"),
   ]) {
     const catalog = { schemas: [relation.schema], relations: [relation] };
     assert.deepEqual(attempt(catalog, true), {
@@ -130,11 +131,11 @@ test("restored SQL count follows the archived test suite and rejects missing or 
         ).toString("base64"),
       ]),
   );
-  assert.equal(restoredSqlTestCount(files), 429);
-  assert.equal(restoredSqlTestPaths(files).length, 12);
+  assert.equal(restoredSqlTestCount(files), 467);
+  assert.equal(restoredSqlTestPaths(files).length, 13);
   delete files["supabase/tests/maintenance.test.sql"];
-  assert.equal(restoredSqlTestCount(files), 399);
-  assert.equal(restoredSqlTestPaths(files).length, 11);
+  assert.equal(restoredSqlTestCount(files), 437);
+  assert.equal(restoredSqlTestPaths(files).length, 12);
   assert(
     !restoredSqlTestPaths(files).includes(
       "supabase/tests/maintenance.test.sql",
