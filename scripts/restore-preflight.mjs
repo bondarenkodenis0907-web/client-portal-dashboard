@@ -47,6 +47,8 @@ const authTables = [
 const relations = new Map([
   ["private.maintenance_state", { kind: "r", extension: null }],
   ["private.request_admission_state", { kind: "r", extension: null }],
+  ["private.staff_scope_state", { kind: "r", extension: null }],
+  ["private.staff_context_grants", { kind: "r", extension: null }],
   ["private.contract_files", { kind: "r", extension: null }],
   ["private.defect_photos", { kind: "r", extension: null }],
   ...authTables.map((name) => [`auth.${name}`, { kind: "r", extension: null }]),
@@ -129,7 +131,11 @@ export function assertEmptyRestoreEnvironment(query) {
     const checks = tables
       .map((r) =>
         r.schema === "private" &&
-        ["maintenance_state", "request_admission_state"].includes(r.name)
+        [
+          "maintenance_state",
+          "request_admission_state",
+          "staff_scope_state",
+        ].includes(r.name)
           ? `((select count(*) from private."${r.name}") <> 1
             or exists(select 1 from private."${r.name}" where singleton is distinct from true or enabled is distinct from false)
             or (select count(*) from pg_attribute where attrelid='private.${r.name}'::regclass and attnum>0 and not attisdropped) <> 2

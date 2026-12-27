@@ -64,6 +64,7 @@ test("provider, SSO, MFA, hook, Vault and application rows refuse before replace
     row("public", "contract_buildings"),
     row("private", "contract_files"),
     row("private", "defect_photos"),
+    row("private", "staff_context_grants"),
   ]) {
     const catalog = { schemas: [relation.schema], relations: [relation] };
     assert.deepEqual(attempt(catalog, true), {
@@ -123,7 +124,10 @@ test("maintenance is allowed only with a validated disabled singleton; unexpecte
 test("admission switch is accepted only as an empty disabled singleton", () => {
   const catalog = {
     schemas: ["private"],
-    relations: [row("private", "request_admission_state")],
+    relations: [
+      row("private", "request_admission_state"),
+      row("private", "staff_scope_state"),
+    ],
   };
   assert.deepEqual(attempt(catalog, false), {
     refused: false,
@@ -148,11 +152,11 @@ test("restored SQL count follows the archived test suite and rejects missing or 
         ).toString("base64"),
       ]),
   );
-  assert.equal(restoredSqlTestCount(files), 488);
-  assert.equal(restoredSqlTestPaths(files).length, 14);
+  assert.equal(restoredSqlTestCount(files), 541);
+  assert.equal(restoredSqlTestPaths(files).length, 15);
   delete files["supabase/tests/maintenance.test.sql"];
-  assert.equal(restoredSqlTestCount(files), 458);
-  assert.equal(restoredSqlTestPaths(files).length, 13);
+  assert.equal(restoredSqlTestCount(files), 511);
+  assert.equal(restoredSqlTestPaths(files).length, 14);
   assert(
     !restoredSqlTestPaths(files).includes(
       "supabase/tests/maintenance.test.sql",

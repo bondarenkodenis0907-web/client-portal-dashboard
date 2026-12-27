@@ -32,7 +32,52 @@ async function fixture() {
   const users: { id: string; email: string }[] = [];
   const sites: string[] = [];
   const password = randomUUID();
+  let scopeTouched = false;
+  function localOperator(sql: string) {
+    return execFileSync(
+      "docker",
+      [
+        "exec",
+        "-i",
+        `supabase_db_${project}`,
+        "psql",
+        "-XqAt",
+        "-U",
+        "postgres",
+        "-d",
+        "postgres",
+        "-v",
+        "ON_ERROR_STOP=1",
+      ],
+      { input: sql, stdio: ["pipe", "pipe", "pipe"], encoding: "utf8" },
+    ).trim();
+  }
+  function setScope(enabled: boolean, contract?: string, building?: string) {
+    if (enabled) {
+      const ids = [users[3].id, sites[0], contract, building];
+      if (
+        !ids.every((id) => typeof id === "string" && /^[a-f0-9-]{36}$/.test(id))
+      )
+        throw Error("Invalid fixture scope ID");
+      scopeTouched = true;
+      localOperator(
+        `begin; insert into private.staff_context_grants(user_id,site_id,contract_id,building_id) values ('${ids.join("','")}'); update private.staff_scope_state set enabled=true where singleton; commit;`,
+      );
+    } else if (scopeTouched) {
+      localOperator(
+        `begin; update private.staff_scope_state set enabled=false where singleton; delete from private.staff_context_grants where user_id='${users[3].id}'; commit;`,
+      );
+      scopeTouched = false;
+    }
+  }
+  function revokeScope() {
+    if (!scopeTouched) throw Error("Scope fixture not active");
+    localOperator(
+      `delete from private.staff_context_grants where user_id='${users[3].id}';`,
+    );
+  }
   async function cleanup() {
+    setScope(false);
     for (const id of sites) {
       if (!/^[a-f0-9-]{36}$/.test(id)) throw Error("Invalid fixture ID");
       execFileSync(
@@ -54,6 +99,7 @@ async function fixture() {
           input: `begin;
     delete from private.defect_photos where request_id in(select id from public.service_requests where site_id='${id}');
     delete from public.service_requests where site_id='${id}';
+    delete from private.staff_context_grants where site_id='${id}';
     delete from public.contract_buildings where site_id='${id}';
     delete from public.contract_events where contract_id in(select id from public.contracts where site_id='${id}');
     delete from private.contract_files where version_id in(select v.id from public.contract_versions v join public.contracts c on c.id=v.contract_id where c.site_id='${id}');
@@ -129,6 +175,8 @@ async function fixture() {
     users,
     sites,
     cleanup,
+    setScope,
+    revokeScope,
     async login(page: Page, actor = 0) {
       await page.goto("/login");
       await page.getByLabel("Email address").fill(users[actor].email);
@@ -853,6 +901,31 @@ test("contract buildings stay scoped to the contract and internal staff on mobil
         })
       ).status(),
     ).toBe(403);
+    // Activate exact contract-building scope in the owned local test only.
+    f.setScope(true, ids[0], b1);
+    await other.goto(base);
+    await expect(
+      other.getByRole("link", { name: /Building Alpha/ }),
+    ).toBeVisible();
+    await expect(
+      other.getByRole("link", { name: /Building Beta/ }),
+    ).toHaveCount(0);
+    await other.goto(otherBase + "/buildings/" + b1);
+    await expect(
+      other.getByRole("heading", { name: "Site or building unavailable" }),
+    ).toBeVisible();
+    expect((await other.request.get(beforeUrl)).status()).toBe(200);
+    f.revokeScope();
+    expect((await other.request.get(beforeUrl)).status()).toBe(404);
+    expect(
+      (
+        await f.clients[3]
+          .from("service_requests")
+          .select("id")
+          .eq("id", defect.id)
+      ).data,
+    ).toEqual([]);
+    f.setScope(false);
     // A revoked creator loses both their own internal record and history.
     expect(
       (
