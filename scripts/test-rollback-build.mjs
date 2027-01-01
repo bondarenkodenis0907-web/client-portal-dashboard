@@ -205,6 +205,52 @@ try {
   );
   // Keep the candidate cwd: historical test fixtures use it to identify the
   // owned local database, while the tests load the pinned runner and libraries.
+  stage = "rollback-fixture-compatibility";
+  // The archived application and dependencies stay byte-for-byte pinned.
+  // Adapt only the old synthetic 1,001-request fixture to the current
+  // daily quota; retain the tied page boundary and all other assertions.
+  const archivedQa = join(source, "tests/browser/qa-regressions.spec.ts");
+  assert.equal(
+    command("git", ["hash-object", archivedQa]).toString().trim(),
+    "f36278b0c6f170da1540a1bd14a03fdaf655aaa0",
+    "Unexpected pinned QA fixture",
+  );
+  let qa = readFileSync(archivedQa, "utf8");
+  const replaceOnce = (before, after) => {
+    assert.equal(qa.split(before).length, 2, "Unexpected QA fixture shape");
+    qa = qa.replace(before, after);
+  };
+  replaceOnce(
+    `              created_at: "2026-10-30T00:00:00Z",`,
+    `              // Model a retained history spread across UTC days, not a bulk
+              // import that would violate the daily cap. Dates tie within each
+              // group; the page boundary splits a tied timestamp.
+              created_at: new Date(
+                Date.UTC(2026, 8, 1 + Math.floor((batch * 500 + i) / 30)),
+              ).toISOString(),`,
+  );
+  replaceOnce(
+    `    expect(first.requests.map((r) => r.id)).toEqual(
+      first.requests
+        .map((r) => r.id)
+        .sort()
+        .reverse(),
+    );`,
+    `    const combined = [...first.requests, ...second.requests];
+    expect(first.requests.at(-1)?.created_at).toBe(
+      second.requests[0]?.created_at,
+    );
+    expect(combined.map((r) => r.id)).toEqual(
+      [...combined]
+        .sort(
+          (a, b) =>
+            Date.parse(b.created_at) - Date.parse(a.created_at) ||
+            b.id.localeCompare(a.id),
+        )
+        .map((r) => r.id),
+    );`,
+  );
+  writeFileSync(archivedQa, qa);
   stage = "rollback-browser-tests";
   command(
     process.execPath,
@@ -375,6 +421,27 @@ try {
     .eq("request_id", id);
   assert.equal(events.error, null);
   assert.equal(events.data.length, 3);
+  stage = "rollback-quota";
+  // The old application must still be subject to the current database
+  // quota. Keep the canonical policy active throughout the rollback drill.
+  for (let i = 0; i < 29; i++) {
+    const extra = await client.rpc("create_service_request", {
+      ...args,
+      p_operation_key: randomUUID(),
+    });
+    assert.equal(extra.error, null);
+  }
+  const overQuota = await client.rpc("create_service_request", {
+    ...args,
+    p_operation_key: randomUUID(),
+  });
+  assert.equal(overQuota.status, 429);
+  const retryAtQuota = await client.rpc("create_service_request", args);
+  assert.equal(retryAtQuota.error, null);
+  assert.equal(retryAtQuota.data[0].id, id);
+  const owned = await client.from("service_requests").select("id");
+  assert.equal(owned.error, null);
+  assert.equal(owned.data.length, 30);
   // Direct API writes must remain blocked independently of the frontend flag.
   const sql = (q) =>
     command(
@@ -422,6 +489,8 @@ try {
       sql("select count(*) from supabase_migrations.schema_migrations;"),
     ),
     browserScenarios: browserStats.expected,
+    rollbackFixtureAdapted: "historical dates and tied-page ordering only",
+    databaseQuotaBlocksRollback: true,
     sequence: [
       "rollback baseline",
       "current uncommitted candidate",
@@ -527,5 +596,5 @@ try {
 }
 if (failure) throw failure;
 console.log(
-  "PASS: pinned rollback build, 35 browser tests, retained request/version/history, DB maintenance denial and successful cleanup.",
+  "PASS: pinned rollback build, 35 browser tests, retained request/version/history, DB quota and maintenance denial and successful cleanup.",
 );
