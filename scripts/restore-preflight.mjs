@@ -48,6 +48,7 @@ const relations = new Map([
   ["private.maintenance_state", { kind: "r", extension: null }],
   ["private.request_admission_state", { kind: "r", extension: null }],
   ["private.staff_mfa_state", { kind: "r", extension: null }],
+  ["private.write_limits", { kind: "r", extension: null }],
   ["private.staff_scope_state", { kind: "r", extension: null }],
   ["private.staff_context_grants", { kind: "r", extension: null }],
   ["private.contract_files", { kind: "r", extension: null }],
