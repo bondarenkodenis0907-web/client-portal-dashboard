@@ -89,6 +89,16 @@ export async function POST(request: Request, context: Context) {
       p_jpeg_base64: bytes.toString("base64"),
     })
     .retry(false);
+  if (r.error?.code === "PT429")
+    return reply(
+      "Daily photo limit reached. Keep the photo and contact your portal administrator if urgent.",
+      429,
+    );
+  if (r.error?.code === "PT507")
+    return reply(
+      "Photo capacity reached. Keep the photo and contact your portal administrator.",
+      507,
+    );
   if (r.error?.code === "PT409")
     return reply(
       "Photo slot already occupied. Reload to see saved evidence.",

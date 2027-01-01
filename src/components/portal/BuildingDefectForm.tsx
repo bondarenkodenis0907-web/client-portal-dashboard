@@ -80,6 +80,12 @@ export function BuildingDefectForm({
             return;
           }
         }
+        if (result.error.code === "PT429") {
+          setNotice(
+            "Daily defect limit reached. Your details remain here. Contact your portal administrator if this is urgent.",
+          );
+          return;
+        }
         if (result.error.code === "PT404") {
           setNotice(
             "This contract building is no longer available for new defects.",

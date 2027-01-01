@@ -202,6 +202,13 @@ export default function ServiceRequestsPage() {
           });
           return;
         }
+        if (error.code === "PT429") {
+          setNotice({
+            kind: "error",
+            text: "Daily request limit reached. Your details remain in the form. Contact your portal administrator if this is urgent.",
+          });
+          return;
+        }
         if (error.code === "PT409") {
           const { data: previous } = await supabase
             .from("service_requests")

@@ -363,3 +363,112 @@ test("concurrent HTTP replays wait for an uncommitted winner; changed payload ra
     await user.cleanup();
   }
 });
+
+test("Concurrent different submissions cannot exceed the daily quota; an actual 429 keeps the form", async ({
+  page,
+}) => {
+  const user = await fixture();
+  const container =
+    "supabase_db_client-portal-tests-" +
+    createHash("sha256").update(process.cwd()).digest("hex").slice(0, 8);
+  const dockerArgs = (sql: string) => [
+    "exec",
+    container,
+    "psql",
+    "-U",
+    "postgres",
+    "-d",
+    "postgres",
+    "-At",
+    "-v",
+    "ON_ERROR_STOP=1",
+    "-c",
+    sql,
+  ];
+  const query = (sql: string) =>
+    execFileSync("docker", dockerArgs(sql), {
+      encoding: "utf8",
+      windowsHide: true,
+    }).trim();
+  let winner: Promise<unknown> | undefined;
+  let competing: PromiseLike<unknown> | undefined;
+  try {
+    const login = await user.client.auth.signInWithPassword({
+      email: user.email,
+      password: user.password,
+    });
+    expect(login.error).toBeNull();
+    const seeded = await user.admin.from("service_requests").insert(
+      Array.from({ length: 29 }, () => ({
+        user_id: user.id,
+        operation_key: randomUUID(),
+        site: "Quota fixture",
+        system: "CCTV",
+        description: "Synthetic previous request",
+        priority: "low" as const,
+      })),
+    );
+    expect(seeded.error).toBeNull();
+    const key = randomUUID();
+    const sql = `begin; set local role authenticated; set local request.jwt.claim.sub='${user.id}'; select count(*) from public.create_service_request('${key}','SR06 test office','CCTV','Camera offline','medium'); select pg_sleep(4); commit;`;
+    winner = promisify(execFile)("docker", dockerArgs(sql), {
+      windowsHide: true,
+    });
+    await expect
+      .poll(
+        () =>
+          Number(
+            query(
+              `select count(*) from pg_stat_activity where wait_event='PgSleep' and query like '%${key}%'`,
+            ),
+          ),
+        { timeout: 8000 },
+      )
+      .toBe(1);
+    // Different key: no unique-key conflict. The quota row must serialize this
+    // writer with the uncommitted last allowed request.
+    const rejectedKey = randomUUID();
+    const pending = user.client
+      .rpc("create_service_request", args(rejectedKey))
+      .retry(false)
+      .then((result) => result);
+    competing = pending;
+    await expect
+      .poll(
+        () =>
+          Number(
+            query(
+              "select count(*) from pg_stat_activity where wait_event='transactionid' and query like '%create_service_request%'",
+            ),
+          ),
+        { timeout: 3000 },
+      )
+      .toBeGreaterThan(0);
+    const rejected = await pending;
+    await winner;
+    expect(rejected.status).toBe(429);
+    expect(rejected.error?.code).toBe("PT429");
+    const replay = await user.client.rpc("create_service_request", args(key));
+    expect(replay.error).toBeNull();
+    expect(replay.data).toHaveLength(1);
+    await user.signIn(page);
+    await fill(page, "Keep these details at the quota");
+    await submit(page);
+    await expect(
+      page.locator("form[aria-busy]").getByRole("alert"),
+    ).toContainText("Daily request limit reached");
+    await expect(page.getByLabel("Issue description")).toHaveValue(
+      "Keep these details at the quota",
+    );
+    const counts = await user.counts();
+    expect(counts.requests).toHaveLength(30);
+    expect(counts.events).toHaveLength(30);
+    expect(
+      counts.requests.some((row) => row.operation_key === rejectedKey),
+    ).toBe(false);
+  } finally {
+    await winner?.catch(() => {});
+    await Promise.resolve(competing).catch(() => {});
+    await user.cleanup();
+  }
+});
