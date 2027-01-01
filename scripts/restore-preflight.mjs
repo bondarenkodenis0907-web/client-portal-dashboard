@@ -144,15 +144,31 @@ export function assertEmptyRestoreEnvironment(query) {
             or (select count(*) from pg_attribute where attrelid='private.${r.name}'::regclass and attnum>0 and not attisdropped) <> 2
             or exists(select 1 from pg_attribute where attrelid='private.${r.name}'::regclass and attnum>0 and not attisdropped
               and (attname not in ('singleton','enabled') or atttypid <> 'boolean'::regtype)))`
-          : r.schema === "auth" && r.name === "flow_state"
-            ? // Auth leaves recovery PKCE artifacts after the synthetic user is
-              // deleted. Only these unusable, credential-free artifacts are allowed.
-              `exists(select 1 from auth.flow_state r where r.user_id is null
+          : r.schema === "private" && r.name === "write_limits"
+            ? // Only the canonical seeded policy may be overwritten in an
+              // otherwise empty synthetic backend. The boolean lock parity is
+              // not operational data and may change after fixture cleanup.
+              `((select count(*) from private.write_limits) <> 1
+              or exists(select 1 from private.write_limits w where
+                (to_jsonb(w) - 'lock_version') is distinct from
+                 '{"singleton":true,"legacy_per_user_day":30,"legacy_per_day":300,"defect_per_user_day":60,"defect_per_day":300,"photo_per_user_day":80,"photo_per_day":400,"photo_max_count":2000,"photo_max_bytes":100663296}'::jsonb
+                or jsonb_typeof(to_jsonb(w)->'lock_version') is distinct from 'boolean')
+              or (select count(*) from pg_attribute where attrelid='private.write_limits'::regclass and attnum>0 and not attisdropped) <> 10
+              or exists(select 1 from pg_attribute where attrelid='private.write_limits'::regclass and attnum>0 and not attisdropped and
+                (atttypid is distinct from case
+                 when attname in ('singleton','lock_version') then 'boolean'::regtype
+                 when attname='photo_max_bytes' then 'bigint'::regtype
+                 when attname in ('legacy_per_user_day','legacy_per_day','defect_per_user_day','defect_per_day','photo_per_user_day','photo_per_day','photo_max_count') then 'integer'::regtype
+                 else null end)))`
+            : r.schema === "auth" && r.name === "flow_state"
+              ? // Auth leaves recovery PKCE artifacts after the synthetic user is
+                // deleted. Only these unusable, credential-free artifacts are allowed.
+                `exists(select 1 from auth.flow_state r where r.user_id is null
             or r.provider_type is distinct from 'recovery'
             or nullif(r.provider_access_token,'') is not null
             or nullif(r.provider_refresh_token,'') is not null
             or exists(select 1 from auth.users u where u.id=r.user_id) limit 1)`
-            : `exists(select 1 from "${r.schema}"."${r.name}" limit 1)`,
+              : `exists(select 1 from "${r.schema}"."${r.name}" limit 1)`,
       )
       .join(" or ");
     if (query(`select (${checks})::text;`).trim() !== "false")

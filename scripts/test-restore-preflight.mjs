@@ -154,8 +154,73 @@ try {
     }
     if (privateCreated) query("drop schema private;");
   }
+  // The quota policy may be seeded in a disposable target, but only with
+  // canonical defaults. Do not treat arbitrary application settings as empty.
+  const quotaSchemaCreated =
+    query(
+      "select not exists(select 1 from pg_namespace where nspname='private')",
+    ) === "t";
+  const quotaCreated =
+    query("select to_regclass('private.write_limits') is null") === "t";
+  let quotaColumnAdded = false;
+  if (quotaCreated)
+    query(`create schema if not exists private;
+      create table private.write_limits(
+        singleton boolean primary key default true,
+        legacy_per_user_day integer not null default 30,
+        legacy_per_day integer not null default 300,
+        defect_per_user_day integer not null default 60,
+        defect_per_day integer not null default 300,
+        photo_per_user_day integer not null default 80,
+        photo_per_day integer not null default 400,
+        photo_max_count integer not null default 2000,
+        photo_max_bytes bigint not null default 100663296,
+        lock_version boolean not null default false
+      );
+      insert into private.write_limits(singleton) values(true);`);
+  const originalLock =
+    query("select lock_version from private.write_limits;") === "t";
+  try {
+    assertEmptyRestoreEnvironment(query);
+    query("update private.write_limits set lock_version=not lock_version;");
+    assertEmptyRestoreEnvironment(query);
+    query("update private.write_limits set photo_max_bytes=100663297;");
+    assert.throws(
+      () => replaceEmptyRestoreEnvironment(query, replace),
+      /contains application/,
+    );
+    assert.equal(
+      query("select photo_max_bytes from private.write_limits;"),
+      "100663297",
+    );
+    query("update private.write_limits set photo_max_bytes=100663296;");
+    query("alter table private.write_limits add column unexpected text;");
+    quotaColumnAdded = true;
+    assert.throws(
+      () => replaceEmptyRestoreEnvironment(query, replace),
+      /contains application/,
+    );
+    query("alter table private.write_limits drop column unexpected;");
+    quotaColumnAdded = false;
+    query("delete from private.write_limits;");
+    assert.throws(
+      () => replaceEmptyRestoreEnvironment(query, replace),
+      /contains application/,
+    );
+    assert.equal(replacements, 0);
+  } finally {
+    if (quotaCreated) query("drop table private.write_limits;");
+    else {
+      if (quotaColumnAdded)
+        query("alter table private.write_limits drop column unexpected;");
+      query(`insert into private.write_limits(singleton) values(true) on conflict do nothing;
+        update private.write_limits set photo_max_bytes=100663296,lock_version=${originalLock} where singleton;`);
+    }
+    if (quotaSchemaCreated) query("drop schema private;");
+  }
+  assertEmptyRestoreEnvironment(query);
   console.log(
-    "PASS: owned restore preflight accepts empty platform state; refuses unknown populated/empty tables, unknown schema and Auth data before replacement; fixture rows preserved.",
+    "PASS: owned restore preflight accepts empty platform state; refuses unknown populated/empty tables, unknown schema, Auth data and altered quota state before replacement; fixture rows preserved.",
   );
 } finally {
   try {

@@ -532,7 +532,12 @@ test("server pages/search reach the 1001st request and retain RLS, literal filte
               site: `QA volume ${batch * 500 + i}`,
               system: "CCTV",
               description: "Paged request",
-              created_at: "2026-10-30T00:00:00Z",
+              // Model a retained history spread across UTC days, not a bulk
+              // import that would violate the daily cap. Dates tie within each
+              // group; the page boundary splits a tied timestamp.
+              created_at: new Date(
+                Date.UTC(2026, 8, 1 + Math.floor((batch * 500 + i) / 30)),
+              ).toISOString(),
             })),
           )
         ).error,
@@ -570,11 +575,18 @@ test("server pages/search reach the 1001st request and retain RLS, literal filte
     expect(
       new Set([...first.requests, ...second.requests].map((r) => r.id)).size,
     ).toBe(100);
-    expect(first.requests.map((r) => r.id)).toEqual(
-      first.requests
-        .map((r) => r.id)
-        .sort()
-        .reverse(),
+    const combined = [...first.requests, ...second.requests];
+    expect(first.requests.at(-1)?.created_at).toBe(
+      second.requests[0]?.created_at,
+    );
+    expect(combined.map((r) => r.id)).toEqual(
+      [...combined]
+        .sort(
+          (a, b) =>
+            Date.parse(b.created_at) - Date.parse(a.created_at) ||
+            b.id.localeCompare(a.id),
+        )
+        .map((r) => r.id),
     );
     expect(last.requests.map((r) => r.id)).toEqual([oldest.data!.id]);
     for (const literal of ["*", "[.*]", "\\"])
